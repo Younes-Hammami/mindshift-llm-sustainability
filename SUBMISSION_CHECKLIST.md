@@ -25,7 +25,7 @@ Source of official requirements: supplied `Cahier_des_charges_MindShift3.0_GDSC_
 | Requirement | Status | Evidence | Remaining action |
 |---|---|---|---|
 | Development branch and meaningful commits | DONE | `feature/ecomind-final`; Git history | See DELIVERY_REPORT.md for final hashes |
-| Push and pull request without merging main | PARTIAL | Local branch prepared; remote delivery pending verification | Complete push/PR and record verified links |
+| Push and pull request without merging main | DONE | Remote `feature/ecomind-final`; [PR #1](https://github.com/Younes-Hammami/mindshift-llm-sustainability/pull/1) is open against main | Owner reviews and merges when ready |
 | Preserve teammate work | DONE | Remote initially contained one README; ZIP imported on feature branch. No default-branch write | None |
 | Secure email/password auth, sessions/logout, no public Manager registration | DONE | `storage.py`, `web.py`; role/session/CSRF/password tests | Prototype deploy hardening described in README |
 | Tenant isolation and protected Manager APIs/direct pages | DONE | `tests/test_security.py`: two companies, direct-page 403, spoofed IDs, personal history | None |
