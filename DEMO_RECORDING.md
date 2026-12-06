@@ -14,7 +14,7 @@ The prototype has exactly one main workspace per authenticated role. Use the exi
 | 1:45–2:20 | Sign out, sign in as Employee. Send `125 x 8`, repeat it, then try an email. | LOCAL produces `1000`; CACHE reuses that real computed answer. The email shows a SIMULATION decision and three estimated resource values against the reference. It does not show a fabricated email. |
 | 2:20–2:45 | Return to Manager and expand How our data works. | Official CSV → cleaning → profiles → comparison → recommendation. Point out snapshot, output bucket and relevant benchmarks. |
 
-Optional Q&A: expand Comparison details and select Extra Long at the latest snapshot. The result is Not Enough Data, with no silent answer-length substitution. An empty approval list causes Employee requests requiring a model to be refused; local tools still work.
+Optional Q&A: expand Advanced comparison options and select Extra Long at the latest snapshot. The result is Not Enough Data, with no silent answer-length substitution. An empty approval list causes Employee requests requiring a model to be refused; local tools still work.
 
 ## Actual recording
 
@@ -28,3 +28,5 @@ Optional Q&A: expand Comparison details and select Extra Long at the latest snap
 The script asserts the walkthrough finishes in less than 180 seconds, checks for JavaScript page errors, and captures desktop and mobile workspaces. Port 8017 must be free; the script refuses to use an occupied port. It closes its own server, keeps credentials temporary, and never changes your actual company policy/database. Use your own locally generated accounts for a manual live demonstration.
 
 All resource figures are modelled inference estimates. Local/cache processing is unknown and excluded. Blocked requests earn no savings; live provider infrastructure is not attributable from a model name. A benchmark proxy is not actual answer-success evidence. The full reproducible evaluation remains in `eval/results.md`.
+
+The date is automatic unless a Manager explicitly chooses a historical observation in Advanced comparison options. Company AI policy also has Allow live AI answers; its readiness message never exposes credentials. Without a server key, keep the demo in SIMULATION. The Employee report now compares the reference at the same answer size/date and shows the observation date in small text. Actual paid LIVE calls were not recorded; see docs/LIVE_INTEGRATION.md for the separate mocked LIVE/API ERROR browser verification and key-gated real check.

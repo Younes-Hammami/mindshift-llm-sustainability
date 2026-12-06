@@ -48,11 +48,11 @@ The recording uses a temporary database, synthetic users and a generated passwor
 
 The same page has expandable sections:
 
-- **Company AI policy:** searchable checkboxes for approved configurations, one quality tolerance and one response-time limit. Saving applies the tolerance to comparisons and all assistant task difficulties. Existing task-specific limits stay untouched until you save. Approval of a configuration also approves its model family; both checks remain enforced by the router. Absolute quality floors, baseline, date rules, resource priority, trade-off blocking and live authorization are preserved.
+- **Company AI policy:** searchable checkboxes for approved configurations, one quality tolerance and one response-time limit. Saving applies the tolerance to comparisons and all assistant task difficulties. Existing task-specific limits stay untouched until you save. Approval of a configuration also approves its model family; both checks remain enforced by the router. Absolute quality floors, baseline, date rules, resource priority, trade-off blocking are preserved. The live-answer toggle is explicitly controlled by the Manager.
 - **Simulate Higher Usage:** uses the comparison above and shows when additional requests cancel per-answer savings. No second model-selection form.
-- **How our data works:** Official CSV → Cleaning → Quality/Performance/Environmental profiles → Comparison → Recommendation. Shows the actual snapshot, answer length and relevant task benchmarks. Date/length controls and detailed scientific evidence are expandable.
+- **How our data works:** Official CSV → Cleaning → Quality/Performance/Environmental profiles → Comparison → Recommendation. Shows the actual snapshot, answer length and relevant task benchmarks. Historical observation selection and detailed scientific evidence are in Advanced comparison options. The default date is automatic.
 
-**Employee: Smart AI Assistant.** Enter a prompt and click **Send**. A genuine LOCAL, CACHE or LIVE result appears as **Your answer**. Otherwise the page shows a clearly labelled **SIMULATION routing decision**, or explains why no approved configuration fits. A compact **Environmental Impact** section shows energy (Wh), carbon (gCO2e), water (mL) and the fixed-model reference. Live footprints remain unattributable; local/cache processing remains unknown and excluded.
+**Employee: Smart AI Assistant.** Enter a prompt and click **Send**. A genuine LOCAL, CACHE or LIVE result appears as **Your answer**. Otherwise the page shows a clearly labelled **SIMULATION routing decision**, or explains why no approved configuration fits. A compact **Environmental Impact** section shows energy (Wh), carbon (gCO2e), water (mL) and the company reference at the same output length/date. Its observation date appears in small text; Employees do not receive date or token-budget controls. Live footprints remain unattributable; local/cache processing remains unknown and excluded.
 
 There are no dashboard menus, separate trade-off/report/history pages, candidate debug tables, confidence scores or repeated KPI panels. SQLite history, company analytics APIs and the advanced policy API are retained for reproducibility and administration. Their server-side role and tenant checks are unchanged. A policy save invalidates cached answers. No eligible configuration means no model call and no environmental saving claim.
 
@@ -66,24 +66,27 @@ This is a loopback prototype. For shared hosting terminate TLS, set `ECOMIND_COO
 
 ## Live API mode (optional)
 
-Default routing is simulation and makes no API calls. Real execution requires all of:
+The API key stays exclusively on the server. Employees never enter credentials and cannot access policy/catalog/provider readiness endpoints. A Manager can enable or disable **Allow live AI answers** in **Company AI policy**, then click **Save policy**. Saving invalidates old answer cache entries.
 
-1. Manager authorization enables `live_mode` through the protected full company-policy API (`PUT /api/manager/policy`). The simplified three-setting form preserves this flag; it does not enable provider calls.
-2. Operator sets `ECOMIND_ENABLE_LIVE=true` and `OPENAI_API_KEY` locally.
-3. `ECOMIND_LIVE_MAPPING` points to a local reviewed JSON mapping such as the structure below. Set `verified` to true only after verifying actual endpoint availability and the dataset's dated API ID and reasoning effort.
+Server administrator setup, in local ignored `.env`:
 
-```json
-{
-  "GPT-5 (low)": {
-    "verified": false,
-    "model": "gpt-5-2025-08-07",
-    "reasoning_effort": "low",
-    "evidence_url": "https://developers.openai.com/api/docs/models/gpt-5"
-  }
-}
+```dotenv
+OPENAI_API_KEY=YOUR_LOCAL_KEY
+ECOMIND_ENABLE_LIVE=true
 ```
 
-Keep the key and mapping out of Git. The adapter disables retries, records actual attempts and uses a timeout. Endpoint compatibility cannot prove the provider hardware/host/utilization matches the dataset, so live call footprints are **NOT ATTRIBUTABLE** and excluded from savings. This delivery made **zero real LLM calls**. The live adapter path has mocked tests; no live provider quality or availability claim is made.
+Keep all existing database/account settings. Restart the app after editing environment variables. The optional server switch is a global permission; `false` prevents live execution even if a Manager enables it. A missing switch defaults to allowed, but both a configured key and explicit company authorization are still required. No key or disabled live execution keeps LOCAL/CACHE working and labels model decisions SIMULATION. The Manager sees a readiness message, never the raw credential.
+
+The manual `ECOMIND_LIVE_MAPPING` file is no longer required. The adapter matches exact dated API IDs and reasoning effort against reviewed GPT-5-family capabilities, checks model access with the provider's models endpoint before generation, and rejects retired/mismatched endpoints or unsupported efforts. Only scientifically eligible company-approved configurations can be used. Unavailable models are skipped within that approved set; there is no unrelated-model or alias substitution. If none are available, the app shows SIMULATION without a generated answer.
+
+One actual generation attempt is made, with retries disabled, a timeout and a token cap. Provider failures show **API ERROR**, are not cached, and never expose raw provider errors. LIVE answers are genuine provider text; LOCAL answers and compatible cached answers remain independently usable. Provider infrastructure cannot be inferred from an API ID, so **no dataset footprint or savings is attributed to a live call**.
+
+```powershell
+# Real-provider smoke check; can make one generation call only when the server is configured.
+.\.venv\Scripts\python scripts/check_live.py
+```
+
+For this delivery the command reported **SKIPPED: no server API key**, zero generation attempts. Automated tests exercise LIVE and API ERROR using an explicitly mocked provider; no real LLM answer-quality claim is made. See [live integration and snapshot behavior](docs/LIVE_INTEGRATION.md).
 
 ## Reproduced evaluation
 

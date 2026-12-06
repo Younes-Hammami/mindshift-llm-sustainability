@@ -137,23 +137,7 @@ def test_policy_change_changes_route(df):
 
 
 # ---------- LIVE vs SIMULATION
-def test_live_match_requires_api_id_and_effort(df, tmp_path, monkeypatch):
-    import json
-
-    mapping = tmp_path / "mapping.json"
-    mapping.write_text(
-        json.dumps(
-            {
-                "GPT-5 (low)": {
-                    "verified": True,
-                    "model": "gpt-5-2025-08-07",
-                    "reasoning_effort": "low",
-                    "evidence_url": "https://developers.openai.com/api/docs/models/gpt-5",
-                }
-            }
-        )
-    )
-    monkeypatch.setenv("ECOMIND_LIVE_MAPPING", str(mapping))
+def test_live_match_requires_api_id_and_effort(df):
     assert live_match(df, "GPT-5 (low)") == {
         "provider": "openai",
         "model": "gpt-5-2025-08-07",

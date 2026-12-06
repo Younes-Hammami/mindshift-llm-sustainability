@@ -1,4 +1,3 @@
-import secrets
 import time
 
 import numpy as np
@@ -9,23 +8,6 @@ from ecomind.data import load_profiles
 from ecomind.greenproof import INSUFFICIENT, evaluate_switch
 from ecomind.policy import Policy
 from ecomind.router import Cache, route_request
-from ecomind.web import create_app
-
-
-@pytest.fixture
-def system(tmp_path):
-    app = create_app(tmp_path / "test.sqlite3", load_profiles())
-    pw = secrets.token_urlsafe(24)
-    app.state.store.seed("Company A", "manager@a.test", pw, "employee@a.test", pw)
-    app.state.store.seed("Company B", "manager@b.test", pw, "employee@b.test", pw)
-
-    def client(email):
-        c = TestClient(app)
-        assert c.post("/api/login", json={"email": email, "password": pw}).status_code == 200
-        c.headers["x-csrf-token"] = c.get("/api/me").json()["csrf"]
-        return c
-
-    return app, client, pw
 
 
 def test_roles_and_direct_url_rejection(system):
@@ -173,6 +155,7 @@ def test_live_adapter_mock_does_not_claim_dataset_footprint(monkeypatch):
     import ecomind.router as router
 
     monkeypatch.setattr(router, "live_available", lambda: True)
+    monkeypatch.setattr(router, "validate_endpoint", lambda *a: None)
     monkeypatch.setattr(
         router, "live_match", lambda *a: {"model": "verified-test-endpoint", "reasoning_effort": "minimal"}
     )
@@ -290,7 +273,8 @@ def test_simple_policy_to_employee_impact_and_cache_invalidation(system):
     r = ask("Draft a short email")
     assert r["config"] == body["approved_configs"][0] and r["execution"] == "SIMULATION"
     assert r["estimate"] and r["baseline"] and r["llm_calls"] == 0
-    assert r["baseline_config"] == "GPT-5 (high)" and r["baseline_length"] == "Long"
+    assert r["baseline_config"] == "GPT-5 (high)" and "baseline_length" not in r
+    assert not {"length", "classifier", "candidates", "difficulty"} & r.keys()
     assert ask("Draft a short email")["route"] == "LLM"
     assert manager.put("/api/manager/policy/simple", json={**body, "approved_configs": []}).status_code == 200
     blocked = ask("Draft a short email")

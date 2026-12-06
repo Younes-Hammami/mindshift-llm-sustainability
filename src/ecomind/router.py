@@ -19,7 +19,7 @@ import pandas as pd
 from .classifier import classify
 from .data import LENGTH_TOKENS, METRICS, common_date, row
 from .greenproof import task_quality
-from .llm import call_live, live_available, live_match
+from .llm import LiveAPIError, call_live, live_available, live_match, validate_endpoint
 from .local_tools import solve
 from .policy import Policy, model_family
 
@@ -44,6 +44,8 @@ class Receipt:
     candidates: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     tip: str | None = None
+    baseline_config: str | None = None
+    baseline_length: str | None = None
 
     def to_dict(self):
         return asdict(self)
@@ -250,12 +252,41 @@ def route_request(prompt: str, policy: Policy, df: pd.DataFrame, cache: Cache) -
         notes.append(f"No defensible dataset estimate for '{cfg}' at length {cls['length']}.")
 
     endpoint = live_match(df, cfg, d)
+    if policy.live_mode and live_available():
+        # Consider only scientifically eligible, explicitly approved candidates at this snapshot.
+        # Never fall back to a cheaper unapproved or unrelated provider model.
+        endpoint = None
+        unavailable_models = set()
+        for candidate in sorted(
+            (c for c in sel["candidates"] if c["eligible"]), key=lambda c: (c["objective"], -c["quality"])
+        ):
+            match = live_match(df, candidate["config"], d)
+            if match is None or match["model"] in unavailable_models:
+                continue
+            try:
+                validate_endpoint(match)
+            except LiveAPIError as exc:
+                if exc.unavailable:
+                    unavailable_models.add(match["model"])
+                    continue
+                return Receipt(
+                    route="LLM",
+                    execution="ERROR",
+                    config=candidate["config"],
+                    footprint_basis="Endpoint validation failed; impact unknown.",
+                    answer=str(exc),
+                    notes=[str(exc)],
+                    **common,
+                )
+            endpoint, cfg = match, candidate["config"]
+            est = _fp(row(df, cfg, cls["length"], d))
+            break
     if policy.live_mode and live_available() and endpoint:
         try:
             res = call_live(endpoint, prompt, LENGTH_TOKENS[cls["length"]])
             if not isinstance(res.get("text"), str) or not res["text"].strip():
                 raise ValueError("Empty provider answer")
-        except Exception:
+        except Exception as exc:
             # A failed network attempt may have reached the provider. No footprint/answer claimed.
             return Receipt(
                 route="LLM",
@@ -263,7 +294,7 @@ def route_request(prompt: str, policy: Policy, df: pd.DataFrame, cache: Cache) -
                 footprint_basis="Provider attempt failed; impact unknown.",
                 answer="The provider could not complete the request. No automatic retry was made.",
                 config=cfg,
-                llm_calls=1,
+                llm_calls=int(exc.attempted) if isinstance(exc, LiveAPIError) else 1,
                 notes=["Provider details are withheld to protect credentials."],
                 **common,
             )

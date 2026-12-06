@@ -122,7 +122,7 @@ def main():
                     page.get_by_label("Task type").select_option("coding")
                     assert page.locator("#comparison-result .badge").count() == 0
                     compare("Not Recommended")
-                    page.get_by_text("Comparison details", exact=False).first.click()
+                    page.get_by_text("Advanced comparison options", exact=False).first.click()
                     page.get_by_label("Answer length", exact=True).select_option("Extra Long")
                     compare("Not Enough Data")
                     assert "Unavailable" in page.locator("#comparison-result").inner_text()

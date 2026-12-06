@@ -1,5 +1,8 @@
 # Simplified interface: implementation and verification
 
+This document records UI revision `4f39b90`. Current live integration, automatic snapshots and compact Employee API are documented in [LIVE_INTEGRATION.md](LIVE_INTEGRATION.md); current validation is in VERIFICATION.md.
+
+
 EcoMind keeps the existing FastAPI application, authentication, SQLite storage, dataset pipeline and Python decision engine. The obsolete Streamlit entry point remains retired because restoring its public role-switcher would remove authorization. This revision edits the working interface in place.
 
 ## Complexity removed

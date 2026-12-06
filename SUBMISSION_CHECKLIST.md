@@ -1,6 +1,6 @@
 # MindShift 3.0 submission checklist
 
-Current interface: one AI Model Comparison page for Manager and one Smart AI Assistant page for Employee. Trade-off warnings, usage simulation, policy settings and data explanation are integrated. User-facing statuses are Recommended / Not Recommended / Not Enough Data; internal scientific statuses are preserved. Current verification: 36 tests and actual browser journey; see docs/SIMPLIFIED_UX.md.
+Current interface: one AI Model Comparison page for Manager and one Smart AI Assistant page for Employee. Trade-off warnings, usage simulation, policy settings and data explanation are integrated. User-facing statuses are Recommended / Not Recommended / Not Enough Data; internal scientific statuses are preserved. Current verification: 46 tests and actual browser journey; see docs/SIMPLIFIED_UX.md.
 
 
 Source of official requirements: supplied `Cahier_des_charges_MindShift3.0_GDSC_EN.pdf`, GDSC ENET'Com. Reviewed actual PDF sections 1-5 and Appendix A. Section 5 is PDF page 6 / printed page 5. The separate EcoMind product brief identifies itself as a team proposal, not the official challenge brief. Source hashes/disclosure are in EXTERNAL_SOURCES.md. Status reflects evidence, not an assumed jury decision.
@@ -35,7 +35,7 @@ Source of official requirements: supplied `Cahier_des_charges_MindShift3.0_GDSC_
 | Persistent policies and immediate Employee enforcement | DONE | SQLite company policy; simple policy → Employee routing browser journey; cache invalidation | None |
 | LOCAL / private valid CACHE / eligible LLM or explicit simulation | DONE | Routing and full-journey tests, actual browser recording | Live provider execution is optional and unverified |
 | No forbidden fallback or simulation cache | DONE | BLOCKED path, empty-approval and repeat-simulation tests | None |
-| Actual live adapter only when configured and authorized | DONE | Manager gate + operator opt-in + key + reviewed endpoint mapping; mocked live adapter test | No live provider call made; no live quality claim |
+| Actual live adapter only when configured and authorized | DONE | Manager gate + server permission + key + reviewed capabilities and runtime endpoint access checks; mocked live adapter test | No live provider call made; no live quality claim |
 | No unsupported footprint attribution to live calls | DONE | Live estimate is null and labelled NOT ATTRIBUTABLE | Full infrastructure attribution requires additional evidence |
 | Preserve unknowns, same-date/bucket comparisons, fallback <=7 days, no projection columns | DONE | Data/selection tests and provenance; five missing-footprint rows retained | None |
 | Company/employee analytics from real records | DONE | SQLite usage, role-scoped APIs; real-browser records | None |
@@ -44,3 +44,5 @@ Source of official requirements: supplied `Cahier_des_charges_MindShift3.0_GDSC_
 | No committed credentials/private data/caches/virtualenv | DONE | `.gitignore`, generated ephemeral test/demo credentials, staged-file scan in verification | Keep local .env/database private |
 
 Judging criteria in section 6 (35 idea/usefulness, 40 technical execution, 25 pitch/presence) are scoring criteria, not additional fabricated preselection gates. Human stage presence, independent product demand and jury scoring are not claimed as completed by automated implementation.
+
+Current integration verification is in docs/LIVE_INTEGRATION.md: automatic snapshots, same-output/date Employee baseline, Manager live toggle, server-only key and runtime available-model validation. Actual provider smoke test skipped for missing key; 46 automated tests include explicitly mocked LIVE and API ERROR browser flows.

@@ -1,22 +1,23 @@
-# Current verification record
+# Current verification record: live integration and snapshots
 
-Verified December 6, 2026 on Windows / Python 3.11. This record covers the simplified two-page interface. Details of the changes and removed complexity are in SIMPLIFIED_UX.md.
+Verified December 6, 2026 on Windows / Python 3.11. This record covers the simplified two-page interface. Current integration details are in LIVE_INTEGRATION.md; SIMPLIFIED_UX.md records the earlier UI simplification.
 
 | Check | Actual result |
 |---|---|
-| Full Python suite | **36 passed** in 15.41 seconds on this revision |
-| Manager / policy / Employee / impact | Real browser journey passed; saved approvals and thresholds govern the next Employee request |
-| Security | Manager/Employee authentication, tenant isolation, CSRF, protected APIs/pages, logout and session-expiry tests pass; Employee direct Manager access returns 403 |
-| Simplified policy | Three visible settings; tests confirm hidden scientific constraints and live authorization are preserved, unknown configs and injected company/live fields are rejected, and other tenants are unchanged |
-| Scientific decisions | Recommended, Not Recommended and Not Enough Data verified in the actual UI; internal statuses retained |
-| Trade-offs / higher usage | Water increase appears automatically; expandable simulator reproduces the approximately 3.34× break-even |
-| Employee answer integrity | LOCAL answer 1000, repeat CACHE, repeated LLM SIMULATION stays uncached and produces a decision instead of a fabricated answer; empty approvals block model calls |
-| Browser / recording | PASS, 29.8-second walkthrough, zero JavaScript page errors, no real provider calls; saved WebM and actual screenshots |
-| Responsive layout | Actual authenticated Manager and Employee pages at 390 × 844 have no horizontal overflow; screenshots inspected alongside desktop pages |
-| Formatting / syntax | Ruff lint and format checks pass; JavaScript syntax checks and Prettier 3.6.2 formatting checks pass |
-| Evaluation | Recomputed JSON equals the previous revision exactly; no changes to core scientific modules or source data |
+| Full Python suite | **46 passed**, including actual local HTTP/browser testing with a mocked provider |
+| LOCAL / CACHE / SIMULATION | Tested separately without a provider key; genuine local result, compatible cache, repeated simulation not cached |
+| LIVE / API ERROR | Explicit SDK mocks through adapter, routing, API and browser; endpoint validation precedes generation; errors are sanitized, uncacheable and have no attributed footprint |
+| Real provider smoke check | **SKIPPED: no API key available**, zero genuine generation attempts; `scripts/check_live.py` |
+| Manager control / role isolation | Protected Allow live AI answers setting; Employee policy/catalog/live-readiness access returns 403; company, CSRF, logout and session checks pass |
+| Credential boundary | Canary key absent from browser HTML, static assets, API responses/history and raw provider errors; local .env remains excluded |
+| Automatic snapshot | Default common observation within seven days; historical date accepted only by Manager comparison; Employee cannot submit or receive scientific control fields |
+| Matched Employee reference | Selected output length and exact date match the baseline; actual savings recomputed without bucket/date substitution; live values remain unattributable |
+| Recorded browser journey | PASS, 35.3 seconds, zero JavaScript page errors, LOCAL/CACHE/SIMULATION and policy enforcement; no paid LIVE response fabricated in video |
+| Responsive layout | Actual authenticated Manager/Employee pages at 390 × 844 checked without horizontal overflow |
+| Formatting / syntax | Ruff lint/format, JavaScript syntax and Prettier checks pass |
+| Scientific evaluation | Regenerated results JSON matches the prior revision; A/B fixed-policy benchmark remains unchanged |
 
-The genuine CSV has 59,926 rows and 109 columns; preparation produces 59,407 profiles after collapsing 519 duplicate keys and retains five missing-footprint rows as unknown. Provenance is in dataset_provenance.json. Earlier clean-environment verification regenerated these profiles, initialized accounts, launched the application and passed the then-existing 33 tests. This revision adds no dependency; the current full suite has 36 tests.
+The genuine CSV has 59,926 rows and 109 columns; preparation produces 59,407 profiles after collapsing 519 duplicate keys and retains five missing-footprint rows as unknown. Provenance is in dataset_provenance.json. Earlier clean-environment verification regenerated these profiles, initialized accounts, launched the application and passed the then-existing 33 tests. This revision adds no dependency; the current full suite has 46 tests.
 
 Evaluation remains 30 prompts: 5 LOCAL, 1 CACHE, 22 LLM/SIMULATION, 2 BLOCKED and zero actual provider calls. On 28 served paired requests, energy is 47.408 vs 596.719 Wh, carbon 16.119 vs 202.884 gCO2e and water 218.924 vs 2755.561 mL (92.06% lower estimated inference impact). Six deterministic expected answers pass. Mean benchmark gap is -15.93 points, worst -27.00; actual LLM task success is unmeasured.
 

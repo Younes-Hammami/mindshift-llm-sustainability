@@ -1,5 +1,5 @@
 "use strict";
-let me, catalog, policy, comparison;
+let me, catalog, policy, comparison, liveReadiness;
 let comparisonRequest = 0;
 const $ = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -46,7 +46,7 @@ const labels = {
   "INSUFFICIENT DATA": "Not Enough Data",
   BLOCKED: "Not run",
   "NOT EXECUTED": "Not run",
-  ERROR: "Request failed",
+  ERROR: "API ERROR",
 };
 const badge = (value) =>
   `<span class="badge ${["FAIL", "BLOCKED", "NOT EXECUTED", "ERROR"].includes(value) ? "bad" : ["INSUFFICIENT DATA", "SIMULATION"].includes(value) ? "warn" : ""}">${esc(labels[value] || value)}</span>`;
@@ -109,7 +109,7 @@ function comparisonBody() {
     candidate: $("candidate").value,
     task: $("task").value,
     length: $("length").value,
-    target_date: $("target_date").value,
+    target_date: $("target_date").value || null,
   };
 }
 function average(values) {
@@ -221,7 +221,7 @@ function dataContext() {
 function policySection() {
   const gaps = Object.values(policy.quality_gap_by_difficulty);
   const mixed = gaps.some((v) => v !== policy.max_quality_drop);
-  return `<details class="card expandable" id="policy-section"><summary>Company AI policy <span>Choose what your assistant may use</span></summary><form id="policy-form"><fieldset><legend>Approved configurations <span id="approved-count" class="muted tiny"></span></legend><p class="detail">A configuration is a model with a particular reasoning effort or deployment. Only checked configurations can be used.</p><label class="sr-only" for="config-search">Find a configuration</label><input type="search" id="config-search" placeholder="Find a model…" autocomplete="off"><div class="approval-list">${catalog.configs.map((c, i) => `<label class="approval-option" data-config="${esc(c.toLowerCase())}" for="approved-${i}"><input type="checkbox" id="approved-${i}" name="approved_configs" value="${esc(c)}" ${policy.allowed_configs.includes(c) ? "checked" : ""}><span>${esc(c)}</span></label>`).join("")}</div><p id="approval-empty" class="detail" hidden>No matching configurations.</p></fieldset><div class="form-grid"><div><label for="quality-tolerance">Quality tolerance (benchmark points)</label><input id="quality-tolerance" name="quality_tolerance" type="number" min="0" step="0.1" value="${policy.max_quality_drop}" required><p class="help">Maximum drop from the reference model. Saving applies this tolerance to comparisons and every assistant task.</p></div><div><label for="latency-limit">Response-time limit (seconds)</label><input id="latency-limit" name="latency_limit" type="number" min="0" step="0.1" value="${policy.max_ttft_s}" required><p class="help">Maximum wait for the first answer token.</p></div></div>${mixed ? '<p class="detail" id="legacy-limits">Your existing assistant limits vary by task difficulty. They stay unchanged until you save this single tolerance.</p>' : ""}<p class="detail">Employee reference: ${esc(policy.baseline_config)}, ${esc(policy.baseline_length)} output. Priority: ${esc(policy.objective)}. Other scientific safeguards remain active.</p><button type="submit">Save policy</button><p id="policy-message" class="detail" role="status"></p></form></details>`;
+  return `<details class="card expandable" id="policy-section"><summary>Company AI policy <span>Choose what your assistant may use</span></summary><form id="policy-form"><fieldset><legend>Approved configurations <span id="approved-count" class="muted tiny"></span></legend><p class="detail">A configuration is a model with a particular reasoning effort or deployment. Only checked configurations can be used.</p><label class="sr-only" for="config-search">Find a configuration</label><input type="search" id="config-search" placeholder="Find a model…" autocomplete="off"><div class="approval-list">${catalog.configs.map((c, i) => `<label class="approval-option" data-config="${esc(c.toLowerCase())}" for="approved-${i}"><input type="checkbox" id="approved-${i}" name="approved_configs" value="${esc(c)}" ${policy.allowed_configs.includes(c) ? "checked" : ""}><span>${esc(c)}</span></label>`).join("")}</div><p id="approval-empty" class="detail" hidden>No matching configurations.</p></fieldset><div class="form-grid"><div><label for="quality-tolerance">Quality tolerance (benchmark points)</label><input id="quality-tolerance" name="quality_tolerance" type="number" min="0" step="0.1" value="${policy.max_quality_drop}" required><p class="help">Maximum drop from the reference model. Saving applies this tolerance to comparisons and every assistant task.</p></div><div><label for="latency-limit">Response-time limit (seconds)</label><input id="latency-limit" name="latency_limit" type="number" min="0" step="0.1" value="${policy.max_ttft_s}" required><p class="help">Maximum wait for the first answer token.</p></div></div>${mixed ? '<p class="detail" id="legacy-limits">Your existing assistant limits vary by task difficulty. They stay unchanged until you save this single tolerance.</p>' : ""}<p class="detail">Employee reference: ${esc(policy.baseline_config)}, ${esc(policy.baseline_length)} output. Priority: ${esc(policy.objective)}. Other scientific safeguards remain active.</p><label class="live-toggle" for="live-enabled"><input id="live-enabled" type="checkbox" ${policy.live_mode ? "checked" : ""}> Allow live AI answers</label><p class="detail" id="live-readiness">${esc(liveReadiness.message)} The server checks approved API models before answering.</p><button type="submit">Save policy</button><p id="policy-message" class="detail" role="status"></p></form></details>`;
 }
 function attachPolicy() {
   const updateCount = () => {
@@ -248,6 +248,7 @@ function attachPolicy() {
         approved_configs: f.getAll("approved_configs"),
         quality_tolerance: Number(f.get("quality_tolerance")),
         latency_limit: Number(f.get("latency_limit")),
+        live_enabled: $("live-enabled").checked,
       });
       $("policy-message").textContent =
         "Saved. Your assistant will use these settings on its next request.";
@@ -271,7 +272,7 @@ function invalidateComparison(
 }
 function managerPage() {
   $("content").innerHTML =
-    `<div class="page-head"><span class="eyebrow">A BETTER CHOICE, BACKED BY DATA</span><h1>AI Model Comparison</h1><p>Compare two models. Keep the quality you need and understand their environmental trade-offs.</p></div><div class="card"><form id="compare-form"><div class="form-grid three"><div><label for="current">Current model</label><select id="current" name="current">${options(catalog.configs, policy.baseline_config)}</select></div><div><label for="candidate">Candidate model</label><select id="candidate" name="candidate">${options(catalog.configs, "GPT-5 (low)")}</select></div><div><label for="task">Task type</label><select id="task" name="task">${options(catalog.tasks, "agentic", tasks)}</select></div></div><details class="comparison-options"><summary>Comparison details <span>Snapshot date and answer length</span></summary><div class="form-grid"><div><label for="target_date">Snapshot date</label><input id="target_date" name="target_date" type="date" value="${policy.reference_date === "latest" ? catalog.date_max : esc(policy.reference_date)}" min="${catalog.date_min}" max="${catalog.date_max}" required></div><div><label for="length">Answer length</label><select id="length" name="length">${options(catalog.lengths, "Long")}</select></div></div><p class="detail">Both models use the same date and answer length. Unknown evidence is never treated as zero.</p></details><button type="submit">Compare</button></form></div><div id="comparison-result" aria-live="polite"><div class="empty result-placeholder">Choose your models and task, then compare.</div></div>${policySection()}${dataSection()}`;
+    `<div class="page-head"><span class="eyebrow">A BETTER CHOICE, BACKED BY DATA</span><h1>AI Model Comparison</h1><p>Compare two models. Keep the quality you need and understand their environmental trade-offs.</p></div><div class="card"><form id="compare-form"><div class="form-grid three"><div><label for="current">Current model</label><select id="current" name="current">${options(catalog.configs, policy.baseline_config)}</select></div><div><label for="candidate">Candidate model</label><select id="candidate" name="candidate">${options(catalog.configs, "GPT-5 (low)")}</select></div><div><label for="task">Task type</label><select id="task" name="task">${options(catalog.tasks, "agentic", tasks)}</select></div></div><details class="comparison-options"><summary>Advanced comparison options <span>Optional historical observation</span></summary><div class="form-grid"><div><label for="target_date">Snapshot date</label><input id="target_date" name="target_date" type="date" min="${catalog.date_min}" max="${catalog.date_max}"></div><div><label for="length">Answer length</label><select id="length" name="length">${options(catalog.lengths, "Long")}</select></div></div><p class="detail">Leave the date blank for an automatic common snapshot. These are dataset observation dates, not live measurements. Both models always use the same date and answer length.</p></details><button type="submit">Compare</button></form></div><div id="comparison-result" aria-live="polite"><div class="empty result-placeholder">Choose your models and task, then compare.</div></div>${policySection()}${dataSection()}`;
   formAction(
     "compare-form",
     async () => {
@@ -294,24 +295,24 @@ function managerPage() {
   attachPolicy();
 }
 function environmentalReport(r) {
-  const noInference = ["LOCAL", "CACHE"].includes(r.route);
+  const local = ["LOCAL", "CACHE"].includes(r.route);
   const simulated = r.execution === "SIMULATION";
-  const usable = r.baseline && (r.estimate || noInference);
+  const usable = r.baseline && (r.estimate || local);
+  const saving = r.avoided?.energy?.pct;
   return `<section class="impact-report" aria-label="Environmental Impact"><div class="section-title"><h3>Environmental Impact</h3><span class="detail">${simulated ? "Estimated scenario" : "LLM inference only"}</span></div><div class="impact-grid">${Object.entries(
     resources,
   )
     .map(([key, [label, unit]]) => {
-      const value = r.estimate?.[key]?.mean ?? (noInference ? 0 : null);
-      const base = r.baseline?.[key]?.mean;
-      return `<div class="impact-metric"><span>${label}</span><strong>${number(value, 3)} <small>${unit}</small></strong><span class="baseline-value">Reference: ${number(base, 3)} ${unit}</span></div>`;
+      const value = r.estimate?.[key]?.mean ?? (local ? 0 : null);
+      return `<div class="impact-metric"><span>${label}</span><strong>${number(value, 3)} <small>${unit}</small></strong><span class="baseline-value">Reference: ${number(r.baseline?.[key]?.mean, 3)} ${unit}</span></div>`;
     })
     .join(
       "",
-    )}</div><p class="detail">${usable ? `Compared with ${esc(r.baseline_config || policy.baseline_config)} (${esc(r.baseline_length || policy.baseline_length)} output), snapshot ${esc(r.date_used)}.` : "No defensible environmental saving is available for this request."}</p>${simulated ? '<p class="detail">These are modelled estimates for the proposed configuration. No API call or real resource saving is claimed.</p>' : noInference ? '<p class="detail">No new LLM call. Local/cache processing still uses resources; its impact is unknown and excluded.</p>' : '<p class="detail">A live provider’s infrastructure cannot be verified from its model name. Its footprint is unknown.</p>'}</section>`;
+    )}</div><p class="detail">${usable ? `Compared with ${esc(r.baseline_config)} for the same answer size. ${saving !== null && saving !== undefined ? `Estimated inference energy is ${number(Math.abs(saving), 1)}% ${saving >= 0 ? "lower" : "higher"} than this reference.` : ""}` : "No defensible environmental saving is available for this request."}</p><p class="detail">${simulated ? "These values describe the proposed configuration, not resources consumed or actually saved." : local ? "No new LLM call. Local/cache processing still uses resources; its impact is unknown and excluded." : "The live provider footprint is unknown; no dataset footprint is attached to this live answer."}</p>${r.date_used ? `<p class="snapshot-note">Dataset observation: ${esc(r.date_used)}</p>` : ""}</section>`;
 }
 function renderAnswer(r) {
   const actual = ["LOCAL", "CACHE", "LIVE"].includes(r.execution);
-  return `<div class="card answer-card"><div class="section-title"><h2>${actual ? "Your answer" : r.execution === "SIMULATION" ? "Routing decision" : "Request not completed"}</h2><div class="route-labels">${r.route === "LLM" ? '<span class="route-name">LLM</span>' : ""}${badge(r.execution)}</div></div>${actual ? `<div class="answer">${esc(r.answer)}</div>` : r.execution === "SIMULATION" ? notice(`No API call was made. EcoMind would use ${r.config || "the selected configuration"} for this ${r.length?.toLowerCase() || ""} answer.`, "warn") : notice(r.execution === "ERROR" ? "The provider could not finish this request. No automatic retry was made." : "No approved configuration meets the company’s quality, response-time or data requirements. Ask your Manager to review the policy.", "warn")}<p class="answer-context">${esc(tasks[r.task] || "Local calculation")}${r.config ? ` · ${esc(r.config)}` : ""}${r.length ? ` · ${esc(r.length)} answer` : ""}</p>${environmentalReport(r)}</div>`;
+  return `<div class="card answer-card"><div class="section-title"><h2>${actual ? "Your answer" : r.execution === "SIMULATION" ? "Routing decision" : "Request not completed"}</h2><div class="route-labels">${r.route === "LLM" ? '<span class="route-name">LLM</span>' : ""}${badge(r.execution)}</div></div>${actual ? `<div class="answer">${esc(r.answer)}</div>` : r.execution === "SIMULATION" ? notice(`No API call was made. EcoMind would use ${r.config || "the selected configuration"} for this request.`, "warn") : notice(r.execution === "ERROR" ? r.answer || "The provider could not finish this request. No automatic retry was made." : "No approved configuration meets the company’s quality, response-time or data requirements. Ask your Manager to review the policy.", "warn")}<p class="answer-context">${esc(tasks[r.task] || "Local calculation")}${r.config ? ` · ${esc(r.config)}` : ""}</p>${environmentalReport(r)}</div>`;
 }
 function employeePage() {
   $("content").innerHTML =
@@ -339,10 +340,13 @@ function employeePage() {
 async function init() {
   try {
     me = await api("/api/me");
-    [catalog, policy] = await Promise.all([
-      api("/api/catalog"),
-      api("/api/policy"),
-    ]);
+    if (me.role === "MANAGER") {
+      [catalog, policy, liveReadiness] = await Promise.all([
+        api("/api/catalog"),
+        api("/api/policy"),
+        api("/api/manager/live-status"),
+      ]);
+    }
     $("company").textContent = me.company;
     $("role").textContent = me.role === "MANAGER" ? "Manager" : "Employee";
     $("logout").onclick = async () => {

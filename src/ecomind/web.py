@@ -3,7 +3,7 @@
 import hmac
 import math
 import os
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -13,10 +13,11 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .data import LENGTHS, configs, load_profiles
+from .data import LENGTHS, configs, load_profiles, row
+from .llm import live_status
 from .greenproof import evaluate_switch, rebound
 from .policy import Policy, TASK_BENCHMARKS, model_family
-from .router import route_request
+from .router import _avoided, _fp, route_request
 from .storage import PrivateCache, Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +62,7 @@ class SimplePolicy(BaseModel):
     approved_configs: list[str] = Field(max_length=100)
     quality_tolerance: float = Field(ge=0, allow_inf_nan=False)
     latency_limit: float = Field(ge=0, allow_inf_nan=False)
+    live_enabled: bool | None = None
 
 
 class Simulation(BaseModel):
@@ -171,7 +173,7 @@ def create_app(db_path=None, profiles=None):
         return user
 
     @app.get("/api/catalog")
-    def catalog(user=Depends(auth)):
+    def catalog(user=Depends(manager)):
         df = dataset()
         return {
             "configs": configs(df),
@@ -184,8 +186,12 @@ def create_app(db_path=None, profiles=None):
         }
 
     @app.get("/api/policy")
-    def policy(user=Depends(auth)):
+    def policy(user=Depends(manager)):
         return asdict(store.policy(user["company_id"]))
+
+    @app.get("/api/manager/live-status")
+    def provider_status(user=Depends(manager)):
+        return {**live_status(), "enabled": store.policy(user["company_id"]).live_mode}
 
     @app.put("/api/manager/policy")
     def save_policy(body: dict, user=Depends(manager)):
@@ -217,6 +223,8 @@ def create_app(db_path=None, profiles=None):
             quality_gap_by_difficulty={d: body.quality_tolerance for d in ("low", "medium", "high")},
             max_ttft_s=body.latency_limit,
         )
+        if body.live_enabled is not None:
+            p["live_mode"] = body.live_enabled
         return asdict(store.save_policy(user["company_id"], Policy(**p)))
 
     def compare_result(body, user):
@@ -230,7 +238,7 @@ def create_app(db_path=None, profiles=None):
                     body.candidate,
                     body.task,
                     body.length,
-                    store.policy(user["company_id"]),
+                    replace(store.policy(user["company_id"]), reference_date="latest"),
                     body.target_date,
                 )
             )
@@ -276,20 +284,55 @@ def create_app(db_path=None, profiles=None):
     def ask(body: Prompt, user=Depends(employee)):
         if not body.prompt.strip():
             raise HTTPException(422, "Enter a request")
-        p = store.policy(user["company_id"])
+        # Historical controls are for Manager comparisons, not Employee routing.
+        p = replace(store.policy(user["company_id"]), reference_date="latest")
         receipt = route_request(body.prompt, p, dataset(), PrivateCache(store, user))
         receipt = type(receipt)(**clean(receipt.to_dict()))
+        # The compact app report compares the baseline at exactly the selected output
+        # length/date. The reproducible engine evaluation separately retains A/B budgets.
+        length = receipt.length or p.baseline_length
+        baseline = row(dataset(), p.baseline_config, length, receipt.date_used) if receipt.date_used else None
+        receipt.baseline = _fp(baseline) if baseline is not None else None
+        receipt.baseline_config, receipt.baseline_length = p.baseline_config, length
+        receipt.avoided = (
+            _avoided(receipt.baseline, receipt.estimate)
+            if receipt.estimate or receipt.route in {"LOCAL", "CACHE"}
+            else None
+        )
         store.record(user, p, receipt)
-        return {
-            **receipt.to_dict(),
-            "policy_version": p.version,
-            "baseline_config": p.baseline_config,
-            "baseline_length": p.baseline_length,
+        return employee_payload(receipt.to_dict())
+
+    def employee_payload(record):
+        # Explicit response allowlist: no policy, classifier, date controls, token budget,
+        # candidate profile dump, endpoint details or secrets reach an Employee.
+        result = {
+            k: record.get(k)
+            for k in [
+                "route",
+                "execution",
+                "answer",
+                "config",
+                "task",
+                "date_used",
+                "estimate",
+                "baseline",
+                "avoided",
+                "baseline_config",
+                "llm_calls",
+            ]
         }
+        if not record.get("baseline_length"):  # Old stored receipts used the former fixed budget.
+            result.update(baseline=None, avoided=None)
+        for field in ("estimate", "baseline"):
+            if result[field]:
+                result[field] = {
+                    m: {"mean": value["mean"], "unit": value["unit"]} for m, value in result[field].items()
+                }
+        return result
 
     @app.get("/api/employee/history")
     def history(user=Depends(employee)):
-        return store.history(user)
+        return [employee_payload(r) for r in store.history(user)]
 
     @app.get("/api/manager/analytics")
     def analytics(user=Depends(manager)):
