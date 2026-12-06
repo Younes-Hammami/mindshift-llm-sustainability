@@ -31,7 +31,7 @@ TASK_KEYWORDS = [  # first match wins
 HARD = (
     r"\b(prove|optimi[sz]e|architecture|design a|complex|rigorous|edge cases|step[- ]by[- ]step|in depth)\b"
 )
-SHORT = r"\b(brief|briefly|short|one sentence|one line|in a few words|yes or no|subject line|title)\b"
+SHORT = r"\b(brief|briefly|short|court|courte|bref|brièvement|une phrase|one sentence|one line|in a few words|yes or no|subject line|title)\b"
 LONG = r"\b(detailed|in depth|comprehensive|full report|essay|thorough)\b"
 EXTRA = r"\b(exhaustive|2000 words|very long)\b"
 
@@ -46,7 +46,7 @@ def classify(text: str) -> dict:
     low = t.lower()
     core = _strip(t)
     reasons = []
-    # deterministic tasks -> LOCAL
+    # deterministic tasks -> non-LLM resource recommendation (no execution)
     if core and ARITH.match(core) and re.search(r"[+\-*/x×÷^%]", core) and re.search(r"\d", core):
         return {
             "task": "arithmetic",

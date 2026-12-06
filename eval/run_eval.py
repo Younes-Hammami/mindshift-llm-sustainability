@@ -1,4 +1,4 @@
-"""Deterministic evaluation; no network calls, no runtime company policy."""
+"""Advisor regression evaluation; no answer generation or provider calls."""
 
 import json
 import sys
@@ -7,124 +7,114 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from ecomind.data import METRICS, load_profiles, row
-from ecomind.greenproof import task_quality
+from ecomind.advisor import advise
+from ecomind.data import METRICS, load_profiles
 from ecomind.policy import Policy
-from ecomind.router import Cache, route_request
+from ecomind.router import select_config
 
 
 def main():
-    df, policy, cache = load_profiles(), Policy(live_mode=False), Cache()
-    prompts = pd.read_csv(ROOT / "eval/prompts.csv")
+    df, policy = load_profiles(), Policy()
     rows = []
-    expected_answers = {1: "1000", 2: "58.5", 3: "125", 4: "6.214 mi", 5: "22.22 C", 28: "1000"}
-    for _, p in prompts.iterrows():
-        r = route_request(p.prompt, policy, df, cache)
-        baseline_b = (
-            row(df, policy.baseline_config, r.length, r.date_used) if r.length and r.date_used else None
+    for p in pd.read_csv(ROOT / "eval/prompts.csv").itertuples():
+        r = advise(p.prompt, policy, df)
+        selected = (
+            select_config(df, policy, r["task"], r["complexity"], r["suggested_length"])
+            if r["llm_needed"]
+            else None
         )
-        gap = None
-        if r.route == "LLM" and r.estimate and baseline_b is not None:
-            selected = row(df, r.config, r.length, r.date_used)
-            qc, _ = task_quality(selected, r.task)
-            qb, _ = task_quality(baseline_b, r.task)
-            if qc is not None and qb is not None:
-                gap = qc - qb
-        rec = {
-            "id": int(p.id),
-            "expected_route_original": p.expected_route,
-            "route": r.route,
-            "expected_task": p.expected_task,
-            "task": r.task,
-            "config": r.config,
-            "length": r.length,
-            "execution": r.execution,
-            "actual_llm_calls": r.llm_calls,
-            "simulated_llm_decision": int(r.execution == "SIMULATION"),
-            "quality_gap_pts": gap,
-            "date_used": r.date_used,
-            "local_task_success": r.answer == expected_answers[p.id] if p.id in expected_answers else None,
-        }
-        for metric, (column, _, _) in METRICS.items():
-            served = r.route in ("LOCAL", "CACHE") or r.estimate is not None
-            rec[f"{metric}_ecomind"] = (r.estimate[metric]["mean"] if r.estimate else 0) if served else None
-            rec[f"{metric}_A"] = r.baseline[metric]["mean"] if r.baseline else None
-            rec[f"{metric}_B"] = (
-                float(baseline_b[column])
-                if baseline_b is not None
-                else (r.baseline[metric]["mean"] if r.baseline else None)
+        eligible = [c for c in selected["candidates"] if c["eligible"]] if selected else []
+        valid = None
+        if r["status"] == "RECOMMENDED":
+            valid = r["configuration"] in policy.allowed_configs and any(
+                c["config"] == r["configuration"] and c["objective"] == min(e["objective"] for e in eligible)
+                for c in eligible
             )
+        rec = {
+            "id": p.id,
+            "expected_task": p.expected_task,
+            "task": r["task"],
+            "expected_need": p.expected_need,
+            "predicted_need": "LLM_NEEDED" if r["llm_needed"] else "NO_LLM_NEEDED",
+            "status": r["status"],
+            "configuration": r["configuration"],
+            "length": r["suggested_length"],
+            "date_used": r["date_used"],
+            "llm_api_calls": r["llm_api_calls"],
+            "valid_recommendation": valid,
+            "quality_gap_pts": r["evidence"].get("candidate_quality", 0)
+            - r["evidence"].get("baseline_quality", 0)
+            if valid
+            else None,
+        }
+        for metric in METRICS:
+            rec[f"{metric}_recommended"] = r["estimate"][metric]["mean"] if valid else None
+            rec[f"{metric}_baseline"] = r["baseline"][metric]["mean"] if valid and r["baseline"] else None
         rows.append(rec)
     frame = pd.DataFrame(rows)
+    recommended = frame[frame.status == "RECOMMENDED"]
     summary = {
-        "total_prompts": len(rows),
-        "routes": frame.route.value_counts().to_dict(),
-        "actual_llm_calls": int(frame.actual_llm_calls.sum()),
-        "simulated_llm_decisions": int(frame.simulated_llm_decision.sum()),
+        "total_prompts": len(frame),
+        "statuses": frame.status.value_counts().to_dict(),
+        "task_classification_accuracy": float((frame.task == frame.expected_task).mean()),
+        "necessity_classification_accuracy": float((frame.predicted_need == frame.expected_need).mean()),
+        "valid_recommendations": int(recommended.valid_recommendation.sum()),
+        "recommendations_checked": len(recommended),
+        "llm_api_calls": int(frame.llm_api_calls.sum()),
         "baseline_config": policy.baseline_config,
-        "baseline_length": policy.baseline_length,
+        "baseline_rule": "same output length and snapshot as recommendation",
         "snapshot_dates": sorted(frame.date_used.dropna().unique().tolist()),
         "metrics": {},
     }
     lines = [
-        "# Reproducible evaluation",
+        "# AI Model Advisor evaluation",
         "",
-        "Run `python eval/run_eval.py`. Policy is fixed to default v1 and live execution is disabled.",
+        "Reproduce: `python eval/run_eval.py`.",
         "",
-        "Development prompts are synthetic and supplied with the original prototype. Original route labels are retained, including labels invalidated by the security fixes (simulation cache and unsafe fallback). This is not a held-out quality study.",
+        "Thirty synthetic development prompts; labels and classifier share authorship. This is a regression demonstration, not independent validation or a generated-answer quality study. Repeated prompts are analyzed again; there is no answer cache.",
         "",
-        f"Total prompts: {len(rows)}. Routes: {summary['routes']}. Actual API calls: {summary['actual_llm_calls']}. Simulated LLM decisions: {summary['simulated_llm_decisions']}.",
+        f"Task classification: {summary['task_classification_accuracy']:.0%}; LLM-necessity classification: {summary['necessity_classification_accuracy']:.0%}.",
+        f"Statuses: {summary['statuses']}. Approved, eligible, lowest-impact recommendations: {summary['valid_recommendations']}/{len(recommended)}. LLM API calls: {summary['llm_api_calls']}.",
         "",
-        f"Fixed baseline A: {policy.baseline_config}, {policy.baseline_length} for every request. Baseline B: same model at the routed output length, or the baseline budget for deterministic tasks. Dates: {summary['snapshot_dates']}.",
+        "Validity checks reuse the scientific engine; independent invariant and authorization tests complement these checks. Fixed default policy v1: difficulty gaps 30/15/5 points, first-token latency at most 30 seconds, energy priority.",
         "",
-        "| Metric | Paired served prompts | EcoMind | Baseline A | Saving vs A | Baseline B | Saving vs B |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "Potential modeled inference impact, only across valid recommendations paired with GPT-5 (high) at the SAME output length and snapshot. Tool suggestions and refusals earn no reduction credit.",
+        "",
+        "| Metric | Paired recommendations | Recommended scenario | Baseline scenario | Potential reduction |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
     for metric, (_, _, unit) in METRICS.items():
-        valid = frame.dropna(subset=[f"{metric}_ecomind", f"{metric}_A", f"{metric}_B"])
-        e, a, b = [float(valid[f"{metric}_{suffix}"].sum()) for suffix in ["ecomind", "A", "B"]]
+        valid = frame.dropna(subset=[f"{metric}_recommended", f"{metric}_baseline"])
+        e, b = (float(valid[f"{metric}_{kind}"].sum()) for kind in ["recommended", "baseline"])
+        pct = 100 * (b - e) / b if b else None
         summary["metrics"][metric] = {
             "unit": unit,
-            "covered_prompts": len(valid),
-            "ecomind": e,
-            "baseline_A": a,
-            "baseline_B": b,
-            "saving_A_pct": 100 * (a - e) / a,
-            "saving_B_pct": 100 * (b - e) / b,
+            "paired_recommendations": len(valid),
+            "recommended": e,
+            "baseline": b,
+            "potential_reduction_pct": pct,
         }
-        lines.append(
-            f"| {metric} ({unit}) | {len(valid)} | {e:.3f} | {a:.3f} | {100 * (a - e) / a:.2f}% | {b:.3f} | {100 * (b - e) / b:.2f}% |"
-        )
+        lines.append(f"| {metric} ({unit}) | {len(valid)} | {e:.3f} | {b:.3f} | {pct:.2f}% |")
     q = frame.quality_gap_pts.dropna()
-    local = frame.local_task_success.dropna()
-    summary["quality_proxy"] = {"n": len(q), "mean_gap_pts": float(q.mean()), "worst_gap_pts": float(q.min())}
-    summary["local_task_success"] = {"passed": int(local.sum()), "evaluated": len(local)}
+    summary["benchmark_proxy"] = {
+        "n": len(q),
+        "mean_gap_pts": float(q.mean()),
+        "worst_gap_pts": float(q.min()),
+    }
     lines += [
         "",
-        f"Benchmark proxy: mean gap {q.mean():+.2f} pts; worst {q.min():+.2f} pts across {len(q)} LLM decisions. This shows a quality trade-off, not preserved quality.",
-        f"Actual deterministic answer success: {int(local.sum())}/{len(local)} checked against explicit expected answers. No LLM answer task success was measured.",
-        f"Agreement with original labels: routes {(frame.route == frame.expected_route_original).mean():.1%}; task categories {(frame.task == frame.expected_task).mean():.1%}. Labels and classifier share authorship; agreement is not independent validation.",
+        f"Task-benchmark proxy gap: mean {q.mean():+.2f} points; worst {q.min():+.2f}. A tolerated drop is a trade-off, not a guarantee of response quality.",
         "",
-        "All footprints are modelled LLM inference estimates. Blocked requests and missing or unattributable footprints earn no savings. Served-only comparisons do not establish equal service coverage: inspect the blocked count. Local/cache processing is excluded and unknown. Simulated decisions have no generated answer. Standard deviations are dispersion, not confidence intervals; aggregate uncertainty is not claimed.",
+        "No answer or deterministic operation is executed. These are potential modeled differences, not measured consumption, realized savings, financial savings or task success. Classifier compute, suggested-tool processing, input context and infrastructure scaling are excluded. Dataset standard deviations describe dispersion; aggregate uncertainty is not claimed.",
         "",
-        frame[
-            [
-                "id",
-                "route",
-                "execution",
-                "task",
-                "config",
-                "length",
-                "actual_llm_calls",
-                "quality_gap_pts",
-                "local_task_success",
-            ]
-        ].to_markdown(index=False),
+        frame[["id", "task", "status", "configuration", "length", "quality_gap_pts"]].to_markdown(
+            index=False
+        ),
     ]
     (ROOT / "eval/results.md").write_text("\n".join(lines) + "\n", encoding="utf8")
     (ROOT / "eval/results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf8")
     frame.to_csv(ROOT / "eval/decisions.csv", index=False)
-    print("\n".join(lines[:18]))
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

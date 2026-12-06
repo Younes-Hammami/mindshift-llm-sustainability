@@ -1,54 +1,55 @@
-# Reproducible evaluation
+# AI Model Advisor evaluation
 
-Run `python eval/run_eval.py`. Policy is fixed to default v1 and live execution is disabled.
+Reproduce: `python eval/run_eval.py`.
 
-Development prompts are synthetic and supplied with the original prototype. Original route labels are retained, including labels invalidated by the security fixes (simulation cache and unsafe fallback). This is not a held-out quality study.
+Thirty synthetic development prompts; labels and classifier share authorship. This is a regression demonstration, not independent validation or a generated-answer quality study. Repeated prompts are analyzed again; there is no answer cache.
 
-Total prompts: 30. Routes: {'LLM': 22, 'LOCAL': 5, 'BLOCKED': 2, 'CACHE': 1}. Actual API calls: 0. Simulated LLM decisions: 22.
+Task classification: 100%; LLM-necessity classification: 100%.
+Statuses: {'RECOMMENDED': 22, 'NO_LLM_NEEDED': 6, 'NO_ELIGIBLE_MODEL': 2}. Approved, eligible, lowest-impact recommendations: 22/22. LLM API calls: 0.
 
-Fixed baseline A: GPT-5 (high), Long for every request. Baseline B: same model at the routed output length, or the baseline budget for deterministic tasks. Dates: ['2026-11-18'].
+Validity checks reuse the scientific engine; independent invariant and authorization tests complement these checks. Fixed default policy v1: difficulty gaps 30/15/5 points, first-token latency at most 30 seconds, energy priority.
 
-| Metric | Paired served prompts | EcoMind | Baseline A | Saving vs A | Baseline B | Saving vs B |
-|---|---:|---:|---:|---:|---:|---:|
-| energy (Wh) | 28 | 47.408 | 596.719 | 92.06% | 595.537 | 92.04% |
-| carbon (gCO2e) | 28 | 16.119 | 202.884 | 92.06% | 202.482 | 92.04% |
-| water (mL) | 28 | 218.924 | 2755.561 | 92.06% | 2750.103 | 92.04% |
+Potential modeled inference impact, only across valid recommendations paired with GPT-5 (high) at the SAME output length and snapshot. Tool suggestions and refusals earn no reduction credit.
 
-Benchmark proxy: mean gap -15.93 pts; worst -27.00 pts across 22 LLM decisions. This shows a quality trade-off, not preserved quality.
-Actual deterministic answer success: 6/6 checked against explicit expected answers. No LLM answer task success was measured.
-Agreement with original labels: routes 83.3%; task categories 100.0%. Labels and classifier share authorship; agreement is not independent validation.
+| Metric | Paired recommendations | Recommended scenario | Baseline scenario | Potential reduction |
+|---|---:|---:|---:|---:|---:|
+| energy (Wh) | 22 | 47.408 | 467.668 | 89.86% |
+| carbon (gCO2e) | 22 | 16.119 | 159.007 | 89.86% |
+| water (mL) | 22 | 218.924 | 2159.625 | 89.86% |
 
-All footprints are modelled LLM inference estimates. Blocked requests and missing or unattributable footprints earn no savings. Served-only comparisons do not establish equal service coverage: inspect the blocked count. Local/cache processing is excluded and unknown. Simulated decisions have no generated answer. Standard deviations are dispersion, not confidence intervals; aggregate uncertainty is not claimed.
+Task-benchmark proxy gap: mean -15.93 points; worst -27.00. A tolerated drop is a trade-off, not a guarantee of response quality.
 
-|   id | route   | execution    | task            | config               | length   |   actual_llm_calls |   quality_gap_pts | local_task_success   |
-|-----:|:--------|:-------------|:----------------|:---------------------|:---------|-------------------:|------------------:|:---------------------|
-|    1 | LOCAL   | LOCAL        | arithmetic      | nan                  | nan      |                  0 |             nan   | True                 |
-|    2 | LOCAL   | LOCAL        | arithmetic      | nan                  | nan      |                  0 |             nan   | True                 |
-|    3 | LOCAL   | LOCAL        | arithmetic      | nan                  | nan      |                  0 |             nan   | True                 |
-|    4 | LOCAL   | LOCAL        | unit_conversion | nan                  | nan      |                  0 |             nan   | True                 |
-|    5 | LOCAL   | LOCAL        | unit_conversion | nan                  | nan      |                  0 |             nan   | True                 |
-|    6 | LLM     | SIMULATION   | writing         | GPT-5 mini (minimal) | Short    |                  0 |             -27   |                      |
-|    7 | LLM     | SIMULATION   | writing         | GPT-5 mini (minimal) | Medium   |                  0 |             -27   |                      |
-|    8 | LLM     | SIMULATION   | writing         | GPT-5 mini (minimal) | Medium   |                  0 |             -27   |                      |
-|    9 | LLM     | SIMULATION   | writing         | GPT-5 mini (minimal) | Short    |                  0 |             -27   |                      |
-|   10 | LLM     | SIMULATION   | writing         | GPT-5 mini (minimal) | Medium   |                  0 |             -27   |                      |
-|   11 | LLM     | SIMULATION   | reasoning       | GPT-5 mini (medium)  | Medium   |                  0 |              -8.5 |                      |
-|   12 | LLM     | SIMULATION   | reasoning       | GPT-5 mini (medium)  | Medium   |                  0 |              -8.5 |                      |
-|   13 | LLM     | SIMULATION   | reasoning       | GPT-5 mini (medium)  | Medium   |                  0 |              -8.5 |                      |
-|   14 | LLM     | SIMULATION   | reasoning       | GPT-5 mini (medium)  | Medium   |                  0 |              -8.5 |                      |
-|   15 | BLOCKED | NOT EXECUTED | coding          | nan                  | Medium   |                  0 |             nan   |                      |
-|   16 | LLM     | SIMULATION   | coding          | GPT-5 mini (medium)  | Medium   |                  0 |              -9   |                      |
-|   17 | LLM     | SIMULATION   | coding          | GPT-5 mini (medium)  | Medium   |                  0 |              -9   |                      |
-|   18 | LLM     | SIMULATION   | coding          | GPT-5 mini (medium)  | Medium   |                  0 |              -9   |                      |
-|   19 | LLM     | SIMULATION   | long_context    | GPT-5 mini (medium)  | Medium   |                  0 |             -10   |                      |
-|   20 | LLM     | SIMULATION   | long_context    | GPT-5 mini (medium)  | Medium   |                  0 |             -10   |                      |
-|   21 | LLM     | SIMULATION   | math            | GPT-5 mini (medium)  | Medium   |                  0 |              -9   |                      |
-|   22 | LLM     | SIMULATION   | math            | GPT-5 mini (medium)  | Medium   |                  0 |              -9   |                      |
-|   23 | LLM     | SIMULATION   | agentic         | GPT-5 mini (medium)  | Medium   |                  0 |              -9   |                      |
-|   24 | LLM     | SIMULATION   | general         | GPT-5 mini (minimal) | Medium   |                  0 |             -24   |                      |
-|   25 | LLM     | SIMULATION   | general         | GPT-5 mini (minimal) | Medium   |                  0 |             -24   |                      |
-|   26 | LLM     | SIMULATION   | general         | GPT-5 mini (minimal) | Long     |                  0 |             -24   |                      |
-|   27 | LLM     | SIMULATION   | writing         | GPT-5 mini (minimal) | Short    |                  0 |             -27   |                      |
-|   28 | CACHE   | CACHE        | arithmetic      | nan                  | nan      |                  0 |             nan   | True                 |
-|   29 | LLM     | SIMULATION   | reasoning       | GPT-5 mini (medium)  | Medium   |                  0 |              -8.5 |                      |
-|   30 | BLOCKED | NOT EXECUTED | general         | nan                  | Medium   |                  0 |             nan   |                      |
+No answer or deterministic operation is executed. These are potential modeled differences, not measured consumption, realized savings, financial savings or task success. Classifier compute, suggested-tool processing, input context and infrastructure scaling are excluded. Dataset standard deviations describe dispersion; aggregate uncertainty is not claimed.
+
+|   id | task            | status            | configuration        | length   |   quality_gap_pts |
+|-----:|:----------------|:------------------|:---------------------|:---------|------------------:|
+|    1 | arithmetic      | NO_LLM_NEEDED     | nan                  | nan      |             nan   |
+|    2 | arithmetic      | NO_LLM_NEEDED     | nan                  | nan      |             nan   |
+|    3 | arithmetic      | NO_LLM_NEEDED     | nan                  | nan      |             nan   |
+|    4 | unit_conversion | NO_LLM_NEEDED     | nan                  | nan      |             nan   |
+|    5 | unit_conversion | NO_LLM_NEEDED     | nan                  | nan      |             nan   |
+|    6 | writing         | RECOMMENDED       | GPT-5 mini (minimal) | Short    |             -27   |
+|    7 | writing         | RECOMMENDED       | GPT-5 mini (minimal) | Medium   |             -27   |
+|    8 | writing         | RECOMMENDED       | GPT-5 mini (minimal) | Medium   |             -27   |
+|    9 | writing         | RECOMMENDED       | GPT-5 mini (minimal) | Short    |             -27   |
+|   10 | writing         | RECOMMENDED       | GPT-5 mini (minimal) | Medium   |             -27   |
+|   11 | reasoning       | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -8.5 |
+|   12 | reasoning       | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -8.5 |
+|   13 | reasoning       | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -8.5 |
+|   14 | reasoning       | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -8.5 |
+|   15 | coding          | NO_ELIGIBLE_MODEL | nan                  | Medium   |             nan   |
+|   16 | coding          | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -9   |
+|   17 | coding          | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -9   |
+|   18 | coding          | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -9   |
+|   19 | long_context    | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |             -10   |
+|   20 | long_context    | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |             -10   |
+|   21 | math            | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -9   |
+|   22 | math            | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -9   |
+|   23 | agentic         | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -9   |
+|   24 | general         | RECOMMENDED       | GPT-5 mini (minimal) | Medium   |             -24   |
+|   25 | general         | RECOMMENDED       | GPT-5 mini (minimal) | Medium   |             -24   |
+|   26 | general         | RECOMMENDED       | GPT-5 mini (minimal) | Long     |             -24   |
+|   27 | writing         | RECOMMENDED       | GPT-5 mini (minimal) | Short    |             -27   |
+|   28 | arithmetic      | NO_LLM_NEEDED     | nan                  | nan      |             nan   |
+|   29 | reasoning       | RECOMMENDED       | GPT-5 mini (medium)  | Medium   |              -8.5 |
+|   30 | general         | NO_ELIGIBLE_MODEL | nan                  | Medium   |             nan   |

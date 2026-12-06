@@ -14,3 +14,4 @@ __pycache__/
 artifacts/private/
 node_modules/
 ~$*
+/docs/presentation/EcoMind_Enterprise_Final_FR.pptx

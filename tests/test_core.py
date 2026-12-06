@@ -8,9 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from ecomind.data import _to_num, common_date, load_profiles  # noqa: E402
 from ecomind.greenproof import FAIL, INSUFFICIENT, PASS, evaluate_switch, rebound  # noqa: E402
-from ecomind.llm import live_match  # noqa: E402
 from ecomind.policy import Policy  # noqa: E402
-from ecomind.router import Cache, route_request  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -103,50 +101,3 @@ def test_rebound_break_even():
     rb = rebound(21.31, 6.38, 1000)
     assert rb["break_even_factor"] == pytest.approx(21.31 / 6.38)
     assert rb["break_even_volume"] == pytest.approx(1000 * 21.31 / 6.38)
-
-
-# ---------- Employee routing
-def test_local_route_makes_no_llm_call(df):
-    r = route_request("125 x 8", Policy(), df, Cache())
-    assert r.route == "LOCAL" and r.answer == "1000" and r.llm_calls == 0 and r.estimate is None
-
-
-def test_unsafe_expression_is_not_evaluated(df):
-    r = route_request("__import__('os').system('ls')", Policy(), df, Cache())
-    assert r.route != "LOCAL"
-
-
-def test_repeat_hits_cache(df):
-    c, p = Cache(), Policy()
-    route_request("125 x 8", p, df, c)
-    assert route_request("125 x 8", p, df, c).route == "CACHE"
-
-
-def test_simulation_is_never_cached(df):
-    c, p = Cache(), Policy()
-    route_request("Explain why the sky is blue", p, df, c)
-    assert route_request("Explain why the sky is blue", p, df, c).execution == "SIMULATION"
-    assert c.get("Explain why the sky is blue", p) is None
-
-
-def test_policy_change_changes_route(df):
-    q = "Write a Python function that parses ISO dates and handles edge cases"
-    assert route_request(q, Policy(max_ttft_s=30), df, Cache()).route == "BLOCKED"
-    r = route_request(q, Policy(max_ttft_s=90), df, Cache())
-    assert r.route == "LLM" and r.config == "GPT-5 mini (high)"
-
-
-# ---------- LIVE vs SIMULATION
-def test_live_match_requires_api_id_and_effort(df):
-    assert live_match(df, "GPT-5 (low)") == {
-        "provider": "openai",
-        "model": "gpt-5-2025-08-07",
-        "reasoning_effort": "low",
-    }
-    assert live_match(df, "Kimi K2 Thinking") is None
-
-
-def test_no_key_means_simulation(df, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    r = route_request("Draft a short email confirming Tuesday's meeting", Policy(live_mode=True), df, Cache())
-    assert r.execution == "SIMULATION" and r.llm_calls == 0

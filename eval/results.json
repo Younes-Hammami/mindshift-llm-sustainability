@@ -1,54 +1,46 @@
 {
   "total_prompts": 30,
-  "routes": {
-    "LLM": 22,
-    "LOCAL": 5,
-    "BLOCKED": 2,
-    "CACHE": 1
+  "statuses": {
+    "RECOMMENDED": 22,
+    "NO_LLM_NEEDED": 6,
+    "NO_ELIGIBLE_MODEL": 2
   },
-  "actual_llm_calls": 0,
-  "simulated_llm_decisions": 22,
+  "task_classification_accuracy": 1.0,
+  "necessity_classification_accuracy": 1.0,
+  "valid_recommendations": 22,
+  "recommendations_checked": 22,
+  "llm_api_calls": 0,
   "baseline_config": "GPT-5 (high)",
-  "baseline_length": "Long",
+  "baseline_rule": "same output length and snapshot as recommendation",
   "snapshot_dates": [
     "2026-11-18"
   ],
   "metrics": {
     "energy": {
       "unit": "Wh",
-      "covered_prompts": 28,
-      "ecomind": 47.40806525611235,
-      "baseline_A": 596.71851303706,
-      "baseline_B": 595.5365044362258,
-      "saving_A_pct": 92.05520455284284,
-      "saving_B_pct": 92.03943588630356
+      "paired_recommendations": 22,
+      "recommended": 47.40806525611235,
+      "baseline": 467.66825164257,
+      "potential_reduction_pct": 89.86288569095653
     },
     "carbon": {
       "unit": "gCO2e",
-      "covered_prompts": 28,
-      "ecomind": 16.11874218638162,
-      "baseline_A": 202.8842944326004,
-      "baseline_B": 202.482411507683,
-      "saving_A_pct": 92.05520455318617,
-      "saving_B_pct": 92.03943588662267
+      "paired_recommendations": 22,
+      "recommended": 16.11874218638162,
+      "baseline": 159.00720555784002,
+      "potential_reduction_pct": 89.86288569135422
     },
     "water": {
       "unit": "mL",
-      "covered_prompts": 28,
-      "ecomind": 218.92367277338693,
-      "baseline_A": 2755.560847703279,
-      "baseline_B": 2750.102500842999,
-      "saving_A_pct": 92.05520455279161,
-      "saving_B_pct": 92.03943588625226
+      "paired_recommendations": 22,
+      "recommended": 218.9236727733869,
+      "baseline": 2159.625176335153,
+      "potential_reduction_pct": 89.8628856908912
     }
   },
-  "quality_proxy": {
+  "benchmark_proxy": {
     "n": 22,
     "mean_gap_pts": -15.931818181818182,
     "worst_gap_pts": -27.0
-  },
-  "local_task_success": {
-    "passed": 6,
-    "evaluated": 6
   }
 }

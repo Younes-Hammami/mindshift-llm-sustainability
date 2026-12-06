@@ -1,11 +1,11 @@
-"""The single shared company policy: written by the Manager, read by the Employee router."""
+"""The company policy: written by the Manager, enforced by the Employee advisor."""
 
 from __future__ import annotations
 
 import json
 import math
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from .data import ROOT
@@ -44,7 +44,7 @@ class Policy:
     )
     objective: str = "energy"  # energy | carbon | water
     max_quality_drop: float = 5.0  # GreenProof: points on the task benchmarks
-    # Router: allowed task-quality gap vs baseline, by estimated difficulty
+    # Advisor: allowed task-quality gap vs baseline, by estimated difficulty
     quality_gap_by_difficulty: dict = field(
         default_factory=lambda: {"low": 30.0, "medium": 15.0, "high": 5.0}
     )
@@ -52,10 +52,14 @@ class Policy:
     block_on_tradeoff: bool = False  # WaterTrap: FAIL instead of WARN
     reference_date: str = "latest"  # or "YYYY-MM-DD"
     max_gap_days: int = 7
-    cache_ttl_hours: int = 24
-    live_mode: bool = False  # call a real API when a defensible match exists
     allowed_families: list[str] = field(default_factory=lambda: ["GPT-5", "GPT-5 mini", "GPT-5 nano"])
     min_quality_by_task: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_record(cls, data):
+        # Read older private databases without reviving removed execution/cache flags.
+        allowed = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in allowed})
 
     def __post_init__(self):
         if not all(
@@ -67,7 +71,7 @@ class Policy:
             self.min_quality_by_task, dict
         ):
             raise ValueError("Quality thresholds must be mappings")
-        if not isinstance(self.live_mode, bool) or not isinstance(self.block_on_tradeoff, bool):
+        if not isinstance(self.block_on_tradeoff, bool):
             raise ValueError("Policy flags must be booleans")
         if not isinstance(self.version, int) or self.version < 1:
             raise ValueError("Policy version must be a positive integer")
@@ -80,7 +84,6 @@ class Policy:
         values = [
             self.max_ttft_s,
             self.max_quality_drop,
-            self.cache_ttl_hours,
             *self.quality_gap_by_difficulty.values(),
             *self.min_quality_by_task.values(),
         ]
@@ -105,7 +108,7 @@ def model_family(config: str) -> str:
 
 def load_policy(path: Path = POLICY_PATH) -> Policy:
     if path.exists():
-        return Policy(**json.loads(path.read_text()))
+        return Policy.from_record(json.loads(path.read_text()))
     return Policy()
 
 

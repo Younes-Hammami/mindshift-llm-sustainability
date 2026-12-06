@@ -1,0 +1,100 @@
+{
+  "result": "PASS",
+  "javascript_errors": [],
+  "video": "demo/EcoMind_Demo_FR.mp4",
+  "duration_seconds": 75,
+  "narration": "French; Microsoft Hortense Desktop synthetic voice over real application recording",
+  "narration_segment_seconds": [
+    16.33,
+    11.39,
+    18.03,
+    11.73
+  ],
+  "llm_api_calls": 0,
+  "advisor_example": {
+    "status": "RECOMMENDED",
+    "task": "writing",
+    "complexity": "low",
+    "suggested_length": "Short",
+    "llm_needed": true,
+    "configuration": "GPT-5 mini (minimal)",
+    "local_resource": null,
+    "justification": "This approved configuration meets the task-quality and response-time limits and has the lowest estimated energy among 1 eligible configurations. EcoMind recommends it; no LLM is executed.",
+    "date_used": "2026-11-18",
+    "estimate": {
+      "energy": {
+        "mean": 0.5873801621773848,
+        "std": 0.099100605,
+        "unit": "Wh"
+      },
+      "carbon": {
+        "mean": 0.1997092551403108,
+        "std": 0.033694206,
+        "unit": "gCO2e"
+      },
+      "water": {
+        "mean": 2.712437677483424,
+        "std": 0.4576324346839114,
+        "unit": "mL"
+      }
+    },
+    "baseline": {
+      "energy": {
+        "mean": 18.437121806503704,
+        "std": 5.948466241831281,
+        "unit": "Wh"
+      },
+      "carbon": {
+        "mean": 6.268621414,
+        "std": 2.022478522222636,
+        "unit": "gCO2e"
+      },
+      "water": {
+        "mean": 85.13999462789032,
+        "std": 27.469167323885166,
+        "unit": "mL"
+      }
+    },
+    "potential_reduction": {
+      "energy": {
+        "abs": 17.84974164432632,
+        "pct": 96.81414394100175,
+        "unit": "Wh"
+      },
+      "carbon": {
+        "abs": 6.068912158859689,
+        "pct": 96.81414394089438,
+        "unit": "gCO2e"
+      },
+      "water": {
+        "abs": 82.4275569504069,
+        "pct": 96.81414394100175,
+        "unit": "mL"
+      }
+    },
+    "baseline_config": "GPT-5 (high)",
+    "priority": "energy",
+    "evidence": {
+      "output_length": "Short",
+      "fallback_days": 0,
+      "approved_count": 1,
+      "eligible_count": 1,
+      "latency_limit_s": 90.0,
+      "quality_floor": 43.0,
+      "quality_benchmarks": [
+        "q_ifbench"
+      ],
+      "candidate_quality": 46.0,
+      "baseline_quality": 73.0,
+      "candidate_benchmarks": {
+        "q_ifbench": 46.0
+      },
+      "baseline_benchmarks": {
+        "q_ifbench": 73.0
+      },
+      "latency_s": 1.14
+    },
+    "llm_api_calls": 0,
+    "policy_version": 2
+  }
+}

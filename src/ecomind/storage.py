@@ -1,4 +1,4 @@
-"""SQLite tenants, opaque expiring sessions and private per-user caches."""
+"""SQLite tenants, opaque expiring sessions and recommendation records."""
 
 import hashlib
 import hmac
@@ -12,7 +12,6 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .policy import Policy
-from .router import Cache
 
 
 def password_hash(password):
@@ -49,11 +48,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS policies(company_id INTEGER PRIMARY KEY REFERENCES companies(id), body TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
                 csrf TEXT NOT NULL, expires REAL NOT NULL);
-            CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id),
+            CREATE TABLE IF NOT EXISTS advice(id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES companies(id),
                 user_id INTEGER NOT NULL REFERENCES users(id), created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                policy_version INTEGER NOT NULL, receipt TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS cache(company_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-                key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(company_id,user_id,key));
+                policy_version INTEGER NOT NULL, recommendation TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS login_attempts(key TEXT NOT NULL, created REAL NOT NULL);
             """)
 
@@ -122,8 +119,8 @@ class Store:
 
     def policy(self, cid):
         with self.connection() as db:
-            return Policy(
-                **json.loads(db.execute("SELECT body FROM policies WHERE company_id=?", (cid,)).fetchone()[0])
+            return Policy.from_record(
+                json.loads(db.execute("SELECT body FROM policies WHERE company_id=?", (cid,)).fetchone()[0])
             )
 
     def save_policy(self, cid, policy):
@@ -131,20 +128,17 @@ class Store:
             old = json.loads(db.execute("SELECT body FROM policies WHERE company_id=?", (cid,)).fetchone()[0])
             policy.version = old["version"] + 1
             db.execute("UPDATE policies SET body=? WHERE company_id=?", (json.dumps(asdict(policy)), cid))
-            db.execute("DELETE FROM cache WHERE company_id=?", (cid,))
         return policy
 
-    def record(self, user, policy, receipt):
-        body = receipt.to_dict()
-        # Persist metrics and answer for personal history, never the raw prompt.
+    def record_advice(self, user, policy, recommendation):
         with self.connection() as db:
             db.execute(
-                "INSERT INTO usage(company_id,user_id,policy_version,receipt) VALUES(?,?,?,?)",
-                (user["company_id"], user["id"], policy.version, json.dumps(body, allow_nan=False)),
+                "INSERT INTO advice(company_id,user_id,policy_version,recommendation) VALUES(?,?,?,?)",
+                (user["company_id"], user["id"], policy.version, json.dumps(recommendation, allow_nan=False)),
             )
 
-    def history(self, user, company=False):
-        query = "SELECT id,created,policy_version,receipt FROM usage WHERE company_id=?"
+    def advice_history(self, user, company=False):
+        query = "SELECT id,created,policy_version,recommendation FROM advice WHERE company_id=?"
         params = [user["company_id"]]
         if not company:
             query += " AND user_id=?"
@@ -155,34 +149,7 @@ class Store:
                     "id": r["id"],
                     "created": r["created"],
                     "policy_version": r["policy_version"],
-                    **json.loads(r["receipt"]),
+                    **json.loads(r["recommendation"]),
                 }
                 for r in db.execute(query + " ORDER BY id DESC", params)
             ]
-
-
-class PrivateCache(Cache):
-    def __init__(self, store, user):
-        self.store, self.user = store, user
-
-    def get(self, prompt, policy):
-        with self.store.connection() as db:
-            r = db.execute(
-                "SELECT body FROM cache WHERE company_id=? AND user_id=? AND key=?",
-                (self.user["company_id"], self.user["id"], self.key(prompt, policy)),
-            ).fetchone()
-        if r:
-            hit = json.loads(r[0])
-            if time.time() - hit["t"] < policy.cache_ttl_hours * 3600:
-                return hit
-        return None
-
-    def put(self, prompt, policy, answer, config, execution):
-        if execution not in ("LOCAL", "LIVE"):
-            return
-        body = json.dumps({"t": time.time(), "answer": answer, "config": config, "execution": execution})
-        with self.store.connection() as db:
-            db.execute(
-                "INSERT OR REPLACE INTO cache VALUES(?,?,?,?)",
-                (self.user["company_id"], self.user["id"], self.key(prompt, policy), body),
-            )

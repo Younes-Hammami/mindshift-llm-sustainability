@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from ecomind.data import load_profiles
 from ecomind.greenproof import INSUFFICIENT, evaluate_switch
 from ecomind.policy import Policy
-from ecomind.router import Cache, route_request
+from ecomind.advisor import advise
 
 
 def test_roles_and_direct_url_rejection(system):
@@ -63,41 +63,30 @@ def test_company_isolation_policy_enforcement_and_records(system):
     assert saved.status_code == 200 and saved.json()["version"] == 2
     assert mb.get("/api/policy").json()["version"] == 1
     r = ea.post("/api/employee/ask", json={"prompt": "Draft a short email"}).json()
-    assert r["route"] == "BLOCKED" and r["llm_calls"] == 0 and r["estimate"] is None
-    assert r["avoided"] is None
+    assert r["status"] == "NO_ELIGIBLE_MODEL" and r["llm_api_calls"] == 0 and r["estimate"] is None
+    assert r["potential_reduction"] is None
     assert ea.post("/api/employee/ask", json={"prompt": "1+1", "company_id": 2}).status_code == 422
     assert eb.get("/api/employee/history").json() == []
-    assert ma.get("/api/manager/analytics?company_id=2").json()["total"] == 1
-    assert mb.get("/api/manager/analytics?company_id=1").json()["total"] == 0
+    assert ma.get("/api/manager/analytics?company_id=2").json()["total_analyses"] == 1
+    assert mb.get("/api/manager/analytics?company_id=1").json()["total_analyses"] == 0
 
 
-def test_full_journey_and_private_cache(system):
+def test_full_advice_journey_and_private_records(system):
     _, client, _ = system
     m, e, other = client("manager@a.test"), client("employee@a.test"), client("employee@b.test")
-
-    def ask(c, prompt):
-        response = c.post("/api/employee/ask", json={"prompt": prompt})
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    assert ask(e, "125 x 8")["route"] == "LOCAL"
-    assert ask(e, "125 x 8")["route"] == "CACHE"
-    assert ask(other, "125 x 8")["route"] == "LOCAL"
-    for _ in range(2):
-        r = ask(e, "Draft a short email")
-        assert r["route"] == "LLM" and r["execution"] == "SIMULATION" and r["llm_calls"] == 0
-    q = "Write a Python function that parses ISO dates and handles edge cases"
-    assert ask(e, q)["route"] == "BLOCKED"
-    p = m.get("/api/policy").json()
-    p["max_ttft_s"] = 90
-    assert m.put("/api/manager/policy", json=p).status_code == 200
-    assert ask(e, q)["route"] == "LLM"
-    assert ask(e, "125 x 8")["route"] == "LOCAL"  # Policy change invalidates cache.
+    for endpoint in ["analyze", "ask"]:
+        for prompt in ["125 x 8", "Draft a short email", "125 x 8"]:
+            response = e.post("/api/employee/" + endpoint, json={"prompt": prompt})
+            assert response.status_code == 200
+            r = response.json()
+            assert r["llm_api_calls"] == 0
+            assert not {"answer", "execution", "route", "cache_hit"} & r.keys()
+            assert r["status"] in {"NO_LLM_NEEDED", "RECOMMENDED"}
+    assert other.get("/api/employee/history").json() == []
     history = e.get("/api/employee/history").json()
-    assert len(history) == 7 and all("prompt" not in r for r in history)
+    assert len(history) == 6 and all("prompt" not in r and "answer" not in r for r in history)
     a = m.get("/api/manager/analytics").json()
-    assert a["total"] == 7 and a["actual_llm_calls"] == 0 and a["simulations"] == 3
-    assert a["impacts"]["energy"]["covered_requests"] == 6
+    assert a["total_analyses"] == 6 and a["llm_api_calls"] == 0
     assert all("answer" not in r for r in a["records"])
 
 
@@ -126,9 +115,9 @@ def test_unknown_latency_footprint_and_family_block_routing():
     for col in ["ttft_s", "energy_wh", "water_ml", "carbon_g"]:
         toy = df.copy()
         toy.loc[toy.config == p.allowed_configs[0], col] = np.nan
-        assert route_request("Draft a short email", p, toy, Cache()).route == "BLOCKED"
+        assert advise("Draft a short email", p, toy)["status"] == "NOT_ENOUGH_DATA"
     p.allowed_families = []
-    assert route_request("Draft a short email", p, df, Cache()).route == "BLOCKED"
+    assert advise("Draft a short email", p, df)["status"] == "NO_ELIGIBLE_MODEL"
 
 
 def test_missing_environmental_evidence_cannot_pass():
@@ -151,22 +140,6 @@ def test_invalid_policy_rejected(system, field, value):
     assert c.put("/api/manager/policy", json=p).status_code == 422
 
 
-def test_live_adapter_mock_does_not_claim_dataset_footprint(monkeypatch):
-    import ecomind.router as router
-
-    monkeypatch.setattr(router, "live_available", lambda: True)
-    monkeypatch.setattr(router, "validate_endpoint", lambda *a: None)
-    monkeypatch.setattr(
-        router, "live_match", lambda *a: {"model": "verified-test-endpoint", "reasoning_effort": "minimal"}
-    )
-    monkeypatch.setattr(router, "call_live", lambda *a: {"text": "A mocked answer", "completion_tokens": 12})
-    cache = Cache()
-    p = Policy(live_mode=True)
-    r = route_request("Draft a short email", p, load_profiles(), cache)
-    assert r.execution == "LIVE" and r.llm_calls == 1 and r.estimate is None and r.avoided is None
-    assert route_request("Draft a short email", p, load_profiles(), cache).route == "CACHE"
-
-
 def test_routing_common_snapshot_fallback_and_no_length_substitution():
     from ecomind.router import select_config
 
@@ -183,7 +156,7 @@ def test_routing_common_snapshot_fallback_and_no_length_substitution():
 def test_absolute_quality_floor_enforced_in_routing_and_comparison():
     df = load_profiles()
     policy = Policy(min_quality_by_task={"writing": 1000, "agentic": 1000})
-    assert route_request("Draft a short email", policy, df, Cache()).route == "BLOCKED"
+    assert advise("Draft a short email", policy, df)["status"] == "NO_ELIGIBLE_MODEL"
     assert evaluate_switch(df, "GPT-5 (high)", "GPT-5 (low)", "agentic", "Long", policy)["status"] == "FAIL"
 
 
@@ -199,12 +172,11 @@ def test_conversion_with_additional_task_is_not_silently_short_circuited():
     assert not classify("convert 10 km to miles and draft an email about the result")["deterministic"]
 
 
-def test_simple_policy_keeps_scientific_and_live_safeguards(system):
+def test_simple_policy_keeps_scientific_safeguards(system):
     _, client, _ = system
     manager = client("manager@a.test")
     original = manager.get("/api/policy").json()
     original.update(
-        live_mode=True,
         block_on_tradeoff=True,
         reference_date="2026-11-16",
         min_quality_by_task={"general": 25},
@@ -223,7 +195,6 @@ def test_simple_policy_keeps_scientific_and_live_safeguards(system):
     assert p["max_quality_drop"] == 7 and set(p["quality_gap_by_difficulty"].values()) == {7}
     assert p["max_ttft_s"] == 90
     for field in [
-        "live_mode",
         "block_on_tradeoff",
         "reference_date",
         "max_gap_days",
@@ -231,7 +202,6 @@ def test_simple_policy_keeps_scientific_and_live_safeguards(system):
         "objective",
         "baseline_config",
         "baseline_length",
-        "cache_ttl_hours",
     ]:
         assert p[field] == original[field]
     assert client("manager@b.test").get("/api/policy").json()["version"] == 1
@@ -256,26 +226,22 @@ def test_simple_policy_authorization_and_input_validation(system):
     assert manager.put(path, json=body).status_code == 403
 
 
-def test_simple_policy_to_employee_impact_and_cache_invalidation(system):
+def test_policy_to_advisor_impact(system):
     _, client, _ = system
     manager, employee = client("manager@a.test"), client("employee@a.test")
-
-    def ask(prompt):
-        r = employee.post("/api/employee/ask", json={"prompt": prompt})
-        assert r.status_code == 200
-        return r.json()
-
-    assert ask("125 x 8")["route"] == "LOCAL"
-    assert ask("125 x 8")["route"] == "CACHE"
-    body = {"approved_configs": ["GPT-5 mini (minimal)"], "quality_tolerance": 30, "latency_limit": 90}
+    body = {
+        "approved_configs": ["GPT-5 mini (minimal)"],
+        "quality_tolerance": 30,
+        "latency_limit": 90,
+        "priority": "water",
+    }
     assert manager.put("/api/manager/policy/simple", json=body).status_code == 200
-    assert ask("125 x 8")["route"] == "LOCAL"
-    r = ask("Draft a short email")
-    assert r["config"] == body["approved_configs"][0] and r["execution"] == "SIMULATION"
-    assert r["estimate"] and r["baseline"] and r["llm_calls"] == 0
-    assert r["baseline_config"] == "GPT-5 (high)" and "baseline_length" not in r
-    assert not {"length", "classifier", "candidates", "difficulty"} & r.keys()
-    assert ask("Draft a short email")["route"] == "LLM"
+    r = employee.post("/api/employee/analyze", json={"prompt": "Draft a short email"}).json()
+    assert r["configuration"] == body["approved_configs"][0] and r["status"] == "RECOMMENDED"
+    assert r["estimate"] and r["baseline"] and r["potential_reduction"]
+    assert r["priority"] == "water" and r["llm_api_calls"] == 0
+    assert r["baseline_config"] == "GPT-5 (high)"
     assert manager.put("/api/manager/policy/simple", json={**body, "approved_configs": []}).status_code == 200
-    blocked = ask("Draft a short email")
-    assert blocked["route"] == "BLOCKED" and blocked["estimate"] is None and blocked["avoided"] is None
+    blocked = employee.post("/api/employee/analyze", json={"prompt": "Draft a short email"}).json()
+    assert blocked["status"] == "NO_ELIGIBLE_MODEL" and blocked["estimate"] is None
+    assert blocked["potential_reduction"] is None

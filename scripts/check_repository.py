@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PATTERNS = [
@@ -29,3 +30,53 @@ if __name__ == "__main__":
     print(
         f"PASS: checked {len(list(filter(None, paths)))} tracked files; no excluded runtime data or obvious secret formats found."
     )
+    if "--history" in sys.argv:
+        objects = (
+            subprocess.check_output(["git", "rev-list", "--objects", "--all"], cwd=ROOT).decode().splitlines()
+        )
+        findings = []
+        blobs = 0
+        local_secrets = []
+        env = ROOT / ".env"
+        if env.exists():
+            for line in env.read_text(encoding="utf-8-sig").splitlines():
+                key, sep, value = line.partition("=")
+                value = value.strip().strip("\"'")
+                if sep and ("PASSWORD" in key or "API_KEY" in key) and len(value) >= 12:
+                    local_secrets.append(value.encode())
+        process = subprocess.Popen(
+            ["git", "cat-file", "--batch"], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        )
+        try:
+            for entry in objects:
+                oid, _, name = entry.partition(" ")
+                process.stdin.write((oid + "\n").encode())
+                process.stdin.flush()
+                header = process.stdout.readline().split()
+                size = int(header[2])
+                body = process.stdout.read(size)
+                process.stdout.read(1)
+                if header[1] != b"blob":
+                    continue
+                blobs += 1
+                path = Path(name)
+                forbidden = (
+                    path.name == ".env"
+                    or ".sqlite" in path.name
+                    or name.startswith(("data/raw/", "data/processed/"))
+                )
+                if (
+                    forbidden
+                    or any(pattern.search(body) for pattern in PATTERNS)
+                    or any(secret in body for secret in local_secrets)
+                ):
+                    findings.append(name or oid)
+        finally:
+            process.stdin.close()
+            process.stdout.close()
+            process.wait(timeout=10)
+        if findings:
+            raise SystemExit("History check failed for paths/objects: " + ", ".join(sorted(set(findings))))
+        print(
+            f"PASS: {blobs} historical blobs scanned for excluded private data, obvious tokens and current local credential values; no matches. Heuristic audit, not a guarantee of absence."
+        )

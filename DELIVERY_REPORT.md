@@ -1,45 +1,26 @@
-# EcoMind Enterprise: simplified prototype delivery
+# EcoMind Enterprise — final Advisor delivery
 
-The existing application now has one main page per authenticated role. It retains the original scientific modules, real dataset, SQLite records and server-side security. The current revision also adds automatic snapshot handling, a protected Manager live toggle and runtime endpoint validation. The current application uses FastAPI; the obsolete unauthenticated Streamlit entry point remains retired.
+The existing authenticated FastAPI application now has AI Model Comparison for Manager and **AI Model Advisor** for Employee. The final correction supersedes all earlier chatbot/live-execution requests. Provider adapter/SDK, answer cache and deterministic task solver have been removed. No original prompt answer is produced. Existing accounts, policies and private historical tables are preserved; new advice history never reads the old execution records.
 
-- Repository: https://github.com/Younes-Hammami/mindshift-llm-sustainability
-- Development branch: `feature/ecomind-final`
-- Existing pull request: https://github.com/Younes-Hammami/mindshift-llm-sustainability/pull/1
-- Initial implementation/verification commits: `b8bf853`, `8ac2343`, `4d31232`. The UI simplification commit follows them; see the development branch Git log for its hash.
-- Local application: http://127.0.0.1:8000. Credentials remain in ignored `.env`; no account or password was replaced during simplification.
+Manager retains scientific comparison, automatic WaterTrap warnings, expandable ReboundGuard/data explanation and simplified company policy. Employee locally classifies task/complexity/output, recommends a non-LLM resource or lowest-priority-impact approved eligible configuration, explains constraints and displays potential impact versus a matched baseline. Explicit unknown/no-eligible states never force recommendations.
 
-| Requirement | Status | Evidence / remaining action |
-|---|---|---|
-| One Manager page | DONE | AI Model Comparison: three choices, Compare, five-row result and plain recommendation |
-| Simple company policy | DONE | Approved configurations, one quality tolerance and response-time limit; authenticated endpoint preserves other constraints |
-| Automatic trade-offs / optional higher usage | DONE | Warnings in result; expandable simulator reuses the comparison |
-| One Employee page | DONE | Smart AI Assistant, genuine answer or labelled routing decision, compact Environmental Impact with reference values |
-| Official dataset and scientific checks | DONE | Real 59,407-profile dataset, unknowns preserved, dates/output buckets aligned; scientific modules unchanged |
-| Data explanation | DONE | Five-step visual flow in How our data works, actual date/length and relevant task benchmarks |
-| Authentication and company isolation | DONE | Existing server checks retained; 46 passing tests include new policy authorization and isolation coverage |
-| End-to-end demonstration | DONE | Actual Chromium Manager → policy → Employee → impact, no JavaScript page errors, under 180 seconds; recorded interaction 35.3 seconds |
-| Documentation and demo instructions | DONE | README, DEMO_RECORDING.md, docs/SIMPLIFIED_UX.md, verification, actual desktop/mobile screenshots |
-| Real LLM response quality | PARTIAL | Actual smoke check skipped because no server key is available; mocked LIVE/API ERROR browser paths pass; generated-answer quality remains unmeasured. SIMULATION is explicit |
-| Jury access | PARTIAL | Repository remains private; owner must grant jury access or choose public visibility |
-| Competition portal handoff | BLOCKED | Team supplies repository, presentation and video through the competition channel; no portal submission claimed |
+## Verified evidence
 
-## Run and verify
+- **42 automated tests pass** in a newly installed Python environment without a provider SDK; one upstream test-client deprecation warning. Dependency consistency, lint/format and JS syntax checks pass.
+- Genuine authenticated browser journey, policy enforcement, Manager denial for Employee, missing evidence and mobile layout pass with no JavaScript errors.
+- Official dataset: 59,926 rows ×109 columns →59,407 scientific profiles; unknowns retained. Same date/output and seven-day rules preserved.
+- Development evaluation: 30 prompts, 22 model recommendations, six tool suggestions, two no-eligible cases; zero LLM calls. 22/22 recommendations approved/eligible/minimum priority impact. Synthetic shared-author labels, not independent validation.
+- Potential energy scenario 47.408 vs 467.668 Wh on 22 paired recommendations (89.86% lower); mean benchmark proxy gap −15.93 points, worst −27. Neither realized savings nor preserved answer quality is claimed.
+- Real French demo: demo/EcoMind_Demo_FR.mp4, **75.000 seconds**, actual app recording plus disclosed synthetic narration; no fabricated results.
+- Final presentation: presentation/EcoMind_Pitch_FR.html and PDF backup, nine rendered/inspected pages; 5:15+1:15+0:30=7:00 automatic clock verified. Exact team: Yasmine Affes, Younes Hammami.
+- Active documentation, architecture, evaluation, demo narration and pitch notes all describe advice only. Earlier silent walkthrough/deck are superseded; original user files remain untouched.
 
-The workspace is already installed. Fresh setup, dataset placement and account creation commands are in README. The existing command remains:
+## GitHub and blockers
 
-```powershell
-.\.venv\Scripts\python -m uvicorn src.ecomind.web:app --env-file .env --host 127.0.0.1 --port 8000
-.\.venv\Scripts\python -m pytest -q
-.\.venv\Scripts\python eval/run_eval.py
-.\.venv\Scripts\python scripts/record_demo.py
-```
+Authorized development branch: feature/ecomind-final. Review: https://github.com/Younes-Hammami/mindshift-llm-sustainability/pull/1 . Final commit/remote synchronization are reported after push in the delivery response; no main merge is performed.
 
-Full suite: **46 passed**. Ruff, JavaScript syntax and Prettier checks pass. The browser recording covers recommendations, insufficient evidence, warnings, higher usage, policy updates, LOCAL/CACHE/SIMULATION, authorization refusal and empty-approval enforcement. Desktop and mobile screenshots are in docs/screenshots; the current recording is docs/demo/ecomind-walkthrough.webm. The existing 16-slide deck remains at docs/presentation/EcoMind_Enterprise_Final_FR.pptx; current UI/demo instructions take precedence over historical screenshots or narration.
+Tracked files and reachable history passed heuristic secret/private-runtime-data checks, including comparison against current local credential values. Local .env, databases, raw/processed data, temporary files and older open PPTX remain excluded. This audit is not a guarantee of absence.
 
-## Scientific evaluation unchanged
+**Repository remains PRIVATE.** GitHub reports write/push but no admin permission for the connected identity. Attempt to change visibility returned HTTP 404. Owner/admin must make the repository public or grant jury access. Seven official gates have evidence; access is the remaining blocker. No competition portal submission is claimed. Reproduction requires the organiser-authorised CSV because redistribution rights were not supplied.
 
-Re-running the evaluation produces exactly the previous results JSON: 30 prompts, 5 LOCAL, 1 CACHE, 22 simulated LLM decisions, 2 BLOCKED, zero actual provider calls. On 28 paired served requests, estimated inference energy is 47.408 vs 596.719 Wh, carbon 16.119 vs 202.884 gCO2e and water 218.924 vs 2755.561 mL (92.06% reduction). Mean benchmark difference is -15.93 points; worst -27.00. Six deterministic answer checks pass. This does not establish preserved LLM answer quality.
-
-Modelled footprints are not measurements. Local/cache processing remains unknown, blocked requests earn no savings, and live infrastructure cannot be attributed from an API model name. The synthetic development evaluation uses fixed default policy v1; saving the simplified policy changes the company settings, not the reproducible evaluation fixture.
-
-Current live integration: see docs/LIVE_INTEGRATION.md. No manual endpoint mapping file is required. A server-only key, server permission and explicit Manager authorization enable live execution; account-visible dated model/effort compatibility is validated before any generation. Employees receive no scientific control fields, policy or catalog. Their environmental reference is matched by date and output length. Actual provider testing was SKIPPED (no key); mocked LIVE/API ERROR and all LOCAL/CACHE/SIMULATION cases are verified.
+Further validation needs: independent/multilingual task set, sensitivity to policy tolerances and actual workload measurement. The prototype is a configuration advisor, not a deployed chat system.

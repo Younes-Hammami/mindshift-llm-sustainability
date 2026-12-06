@@ -1,5 +1,5 @@
 "use strict";
-let me, catalog, policy, comparison, liveReadiness;
+let me, catalog, policy, comparison;
 let comparisonRequest = 0;
 const $ = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -44,12 +44,9 @@ const labels = {
   PASS: "Recommended",
   FAIL: "Not Recommended",
   "INSUFFICIENT DATA": "Not Enough Data",
-  BLOCKED: "Not run",
-  "NOT EXECUTED": "Not run",
-  ERROR: "API ERROR",
 };
 const badge = (value) =>
-  `<span class="badge ${["FAIL", "BLOCKED", "NOT EXECUTED", "ERROR"].includes(value) ? "bad" : ["INSUFFICIENT DATA", "SIMULATION"].includes(value) ? "warn" : ""}">${esc(labels[value] || value)}</span>`;
+  `<span class="badge ${value === "FAIL" ? "bad" : value === "INSUFFICIENT DATA" ? "warn" : ""}">${esc(labels[value] || value)}</span>`;
 const options = (values, selected, names = {}) =>
   values
     .map(
@@ -221,7 +218,7 @@ function dataContext() {
 function policySection() {
   const gaps = Object.values(policy.quality_gap_by_difficulty);
   const mixed = gaps.some((v) => v !== policy.max_quality_drop);
-  return `<details class="card expandable" id="policy-section"><summary>Company AI policy <span>Choose what your assistant may use</span></summary><form id="policy-form"><fieldset><legend>Approved configurations <span id="approved-count" class="muted tiny"></span></legend><p class="detail">A configuration is a model with a particular reasoning effort or deployment. Only checked configurations can be used.</p><label class="sr-only" for="config-search">Find a configuration</label><input type="search" id="config-search" placeholder="Find a model…" autocomplete="off"><div class="approval-list">${catalog.configs.map((c, i) => `<label class="approval-option" data-config="${esc(c.toLowerCase())}" for="approved-${i}"><input type="checkbox" id="approved-${i}" name="approved_configs" value="${esc(c)}" ${policy.allowed_configs.includes(c) ? "checked" : ""}><span>${esc(c)}</span></label>`).join("")}</div><p id="approval-empty" class="detail" hidden>No matching configurations.</p></fieldset><div class="form-grid"><div><label for="quality-tolerance">Quality tolerance (benchmark points)</label><input id="quality-tolerance" name="quality_tolerance" type="number" min="0" step="0.1" value="${policy.max_quality_drop}" required><p class="help">Maximum drop from the reference model. Saving applies this tolerance to comparisons and every assistant task.</p></div><div><label for="latency-limit">Response-time limit (seconds)</label><input id="latency-limit" name="latency_limit" type="number" min="0" step="0.1" value="${policy.max_ttft_s}" required><p class="help">Maximum wait for the first answer token.</p></div></div>${mixed ? '<p class="detail" id="legacy-limits">Your existing assistant limits vary by task difficulty. They stay unchanged until you save this single tolerance.</p>' : ""}<p class="detail">Employee reference: ${esc(policy.baseline_config)}, ${esc(policy.baseline_length)} output. Priority: ${esc(policy.objective)}. Other scientific safeguards remain active.</p><label class="live-toggle" for="live-enabled"><input id="live-enabled" type="checkbox" ${policy.live_mode ? "checked" : ""}> Allow live AI answers</label><p class="detail" id="live-readiness">${esc(liveReadiness.message)} The server checks approved API models before answering.</p><button type="submit">Save policy</button><p id="policy-message" class="detail" role="status"></p></form></details>`;
+  return `<details class="card expandable" id="policy-section"><summary>Company AI policy <span>Choose what your advisor may recommend</span></summary><form id="policy-form"><fieldset><legend>Approved configurations <span id="approved-count" class="muted tiny"></span></legend><p class="detail">A configuration is a model with a particular reasoning effort or deployment. Only checked configurations can be recommended.</p><label class="sr-only" for="config-search">Find a configuration</label><input type="search" id="config-search" placeholder="Find a model…" autocomplete="off"><div class="approval-list">${catalog.configs.map((c, i) => `<label class="approval-option" data-config="${esc(c.toLowerCase())}" for="approved-${i}"><input type="checkbox" id="approved-${i}" name="approved_configs" value="${esc(c)}" ${policy.allowed_configs.includes(c) ? "checked" : ""}><span>${esc(c)}</span></label>`).join("")}</div><p id="approval-empty" class="detail" hidden>No matching configurations.</p></fieldset><div class="form-grid"><div><label for="quality-tolerance">Quality tolerance (benchmark points)</label><input id="quality-tolerance" name="quality_tolerance" type="number" min="0" step="0.1" value="${policy.max_quality_drop}" required><p class="help">Maximum drop from the reference model. Saving applies this tolerance to comparisons and every advisor task.</p></div><div><label for="latency-limit">Response-time limit (seconds)</label><input id="latency-limit" name="latency_limit" type="number" min="0" step="0.1" value="${policy.max_ttft_s}" required><p class="help">Maximum wait for the first answer token.</p></div></div>${mixed ? '<p class="detail" id="legacy-limits">Your existing advisor limits vary by task difficulty. They stay unchanged until you save this single tolerance.</p>' : ""}<p class="detail">Employee reference: ${esc(policy.baseline_config)}, ${esc(policy.baseline_length)} output. Scientific safeguards remain active.</p><label for="priority">Environmental priority</label><select id="priority">${options(["energy", "carbon", "water"], policy.objective, { energy: "Energy", carbon: "Carbon", water: "Water" })}</select><button type="submit">Save policy</button><p id="policy-message" class="detail" role="status"></p></form></details>`;
 }
 function attachPolicy() {
   const updateCount = () => {
@@ -248,10 +245,10 @@ function attachPolicy() {
         approved_configs: f.getAll("approved_configs"),
         quality_tolerance: Number(f.get("quality_tolerance")),
         latency_limit: Number(f.get("latency_limit")),
-        live_enabled: $("live-enabled").checked,
+        priority: $("priority").value,
       });
       $("policy-message").textContent =
-        "Saved. Your assistant will use these settings on its next request.";
+        "Saved. Your advisor will use these settings on its next analysis.";
       $("legacy-limits")?.remove();
       // Recommendations depend on policy: remove stale results rather than leaving a previous approval on screen.
       invalidateComparison(
@@ -295,56 +292,73 @@ function managerPage() {
   attachPolicy();
 }
 function environmentalReport(r) {
-  const local = ["LOCAL", "CACHE"].includes(r.route);
-  const simulated = r.execution === "SIMULATION";
-  const usable = r.baseline && (r.estimate || local);
-  const saving = r.avoided?.energy?.pct;
-  return `<section class="impact-report" aria-label="Environmental Impact"><div class="section-title"><h3>Environmental Impact</h3><span class="detail">${simulated ? "Estimated scenario" : "LLM inference only"}</span></div><div class="impact-grid">${Object.entries(
+  const local = r.status === "NO_LLM_NEEDED";
+  const saving = r.potential_reduction?.energy?.pct;
+  return `<section class="impact-report" aria-label="Estimated environmental impact"><div class="section-title"><h3>Estimated environmental impact</h3><span class="detail">Potential scenario only</span></div><div class="impact-grid">${Object.entries(
     resources,
   )
-    .map(([key, [label, unit]]) => {
-      const value = r.estimate?.[key]?.mean ?? (local ? 0 : null);
-      return `<div class="impact-metric"><span>${label}</span><strong>${number(value, 3)} <small>${unit}</small></strong><span class="baseline-value">Reference: ${number(r.baseline?.[key]?.mean, 3)} ${unit}</span></div>`;
-    })
+    .map(
+      ([key, [label, unit]]) =>
+        `<div class="impact-metric"><span>${label}</span><strong>${local ? "Not needed" : number(r.estimate?.[key]?.mean, 3)} <small>${local ? "LLM inference" : unit}</small></strong><span class="baseline-value">Company baseline: ${number(r.baseline?.[key]?.mean, 3)} ${unit}</span></div>`,
+    )
     .join(
       "",
-    )}</div><p class="detail">${usable ? `Compared with ${esc(r.baseline_config)} for the same answer size. ${saving !== null && saving !== undefined ? `Estimated inference energy is ${number(Math.abs(saving), 1)}% ${saving >= 0 ? "lower" : "higher"} than this reference.` : ""}` : "No defensible environmental saving is available for this request."}</p><p class="detail">${simulated ? "These values describe the proposed configuration, not resources consumed or actually saved." : local ? "No new LLM call. Local/cache processing still uses resources; its impact is unknown and excluded." : "The live provider footprint is unknown; no dataset footprint is attached to this live answer."}</p>${r.date_used ? `<p class="snapshot-note">Dataset observation: ${esc(r.date_used)}</p>` : ""}</section>`;
+    )}</div><p class="detail">${saving !== null && saving !== undefined ? `Potential inference energy difference: ${number(Math.abs(saving), 1)}% ${saving >= 0 ? "lower" : "higher"} than ${esc(r.baseline_config)}, at the same output length and observation date.` : local ? "A deterministic tool can address this task without LLM inference. Its own processing impact is unknown." : "No defensible potential reduction can be calculated from the available evidence."}</p><p class="detail">EcoMind recommends configurations; it does not execute the LLM or the suggested tool. These are modelled estimates, not measured consumption or realized savings.</p>${r.date_used ? `<p class="snapshot-note">Dataset observation: ${esc(r.date_used)}</p>` : ""}</section>`;
 }
-function renderAnswer(r) {
-  const actual = ["LOCAL", "CACHE", "LIVE"].includes(r.execution);
-  return `<div class="card answer-card"><div class="section-title"><h2>${actual ? "Your answer" : r.execution === "SIMULATION" ? "Routing decision" : "Request not completed"}</h2><div class="route-labels">${r.route === "LLM" ? '<span class="route-name">LLM</span>' : ""}${badge(r.execution)}</div></div>${actual ? `<div class="answer">${esc(r.answer)}</div>` : r.execution === "SIMULATION" ? notice(`No API call was made. EcoMind would use ${r.config || "the selected configuration"} for this request.`, "warn") : notice(r.execution === "ERROR" ? r.answer || "The provider could not finish this request. No automatic retry was made." : "No approved configuration meets the company’s quality, response-time or data requirements. Ask your Manager to review the policy.", "warn")}<p class="answer-context">${esc(tasks[r.task] || "Local calculation")}${r.config ? ` · ${esc(r.config)}` : ""}</p>${environmentalReport(r)}</div>`;
+function renderAdvice(r) {
+  const statusNames = {
+    RECOMMENDED: "Recommended configuration",
+    NO_LLM_NEEDED: "No LLM Needed",
+    NOT_ENOUGH_DATA: "NOT ENOUGH DATA",
+    NO_ELIGIBLE_MODEL: "NO ELIGIBLE MODEL",
+  };
+  const e = r.evidence;
+  return `<div class="card advisor-result"><div class="section-title"><h2>${esc(statusNames[r.status])}</h2><span class="pill">ADVICE ONLY</span></div><dl class="advice-facts"><div><dt>Task category</dt><dd>${esc(tasks[r.task] || (r.task === "arithmetic" ? "Arithmetic" : "Unit conversion"))}</dd></div><div><dt>Estimated complexity</dt><dd>${esc(r.complexity)}</dd></div><div><dt>Suggested answer length</dt><dd>${esc(r.suggested_length || "Not applicable")}</dd></div></dl>${r.configuration ? `<p class="recommended-model">${esc(r.configuration)}</p>` : r.local_resource ? `<p class="recommended-model">Use a ${esc(r.local_resource.toLowerCase())}</p>` : ""}<p>${esc(r.justification)}</p>${environmentalReport(r)}<details class="evidence"><summary>How was this selected?</summary><p class="detail">Local rules classify the prompt; no API call is made. Approved configurations are filtered by task benchmarks, response time and environmental evidence. The lowest ${esc(r.priority)} estimate among eligible configurations is recommended.</p>${contextLine(r.date_used, r.suggested_length || e.reference_length, e.fallback_days)}${e.eligible_count !== undefined ? `<p class="detail">${e.eligible_count} eligible configurations from ${e.approved_count} approved configurations. Required benchmark score: ${number(e.quality_floor)}. Response-time limit: ${number(e.latency_limit_s)} seconds.</p>` : ""}${
+    e.candidate_benchmarks
+      ? `<div class="table-wrap"><table><caption>Relevant task benchmarks</caption><thead><tr><th>Benchmark</th><th>Baseline</th><th>Recommended</th></tr></thead><tbody>${Object.entries(
+          e.candidate_benchmarks,
+        )
+          .map(
+            ([key, val]) =>
+              `<tr><th>${esc(benchmarks[key] || key)}</th><td>${number(e.baseline_benchmarks[key])}</td><td>${number(val)}</td></tr>`,
+          )
+          .join(
+            "",
+          )}</tbody></table></div><p class="detail">Estimated time to first answer: ${number(e.latency_s)} seconds. Benchmarks guide selection; they do not guarantee task success.</p>`
+      : ""
+  }</details></div>`;
 }
 function employeePage() {
   $("content").innerHTML =
-    `<div class="page-head"><span class="eyebrow">THE RIGHT AI, ONLY WHEN NEEDED</span><h1>Smart AI Assistant</h1><p>Tell us what you need. EcoMind chooses local tools, a saved answer or an approved AI model.</p></div><div class="card"><form id="ask-form"><label for="prompt">Your prompt</label><textarea id="prompt" name="prompt" placeholder="What would you like help with?" maxlength="20000" required></textarea><div class="assistant-actions"><div class="examples"><button class="secondary" type="button" id="example-local">Try a calculation</button><button class="secondary" type="button" id="example-email">Try an email</button></div><button type="submit">Send</button></div><p class="detail privacy-note">Company rules apply automatically. Classification happens locally, with no extra AI call.</p></form></div><div id="receipt" aria-live="polite"></div>`;
+    `<div class="page-head"><span class="eyebrow">THE RIGHT AI, ONLY WHEN NEEDED</span><h1>AI Model Advisor</h1><p>Describe your task. We recommend an approved AI configuration or a suitable non-LLM tool. No answer is generated.</p></div><div class="card"><form id="advisor-form"><label for="prompt">Prompt to analyze</label><textarea id="prompt" name="prompt" placeholder="Describe the task you want to accomplish…" maxlength="20000" required></textarea><div class="assistant-actions"><div class="examples"><button class="secondary" type="button" id="example-local">Try a calculation task</button><button class="secondary" type="button" id="example-email">Try a writing task</button></div><button type="submit">Analyze Prompt</button></div><p class="detail privacy-note">Local classification. Company-approved models only. Zero LLM API calls.</p></form></div><div id="advice" aria-live="polite"></div>`;
   $("example-local").onclick = () => {
     $("prompt").value = "125 x 8";
     $("prompt").focus();
   };
   $("example-email").onclick = () => {
-    $("prompt").value = "Draft a short email confirming Tuesday's meeting";
+    $("prompt").value =
+      "Rédige un court email pour confirmer la réunion de demain.";
     $("prompt").focus();
   };
   formAction(
-    "ask-form",
+    "advisor-form",
     async (f) => {
-      $("receipt").innerHTML = "";
-      const result = await api("/api/employee/ask", "POST", {
+      $("advice").innerHTML = "";
+      const result = await api("/api/employee/analyze", "POST", {
         prompt: f.get("prompt"),
       });
-      $("receipt").innerHTML = renderAnswer(result);
+      $("advice").innerHTML = renderAdvice(result);
     },
-    "Working…",
+    "Analyzing…",
   );
 }
 async function init() {
   try {
     me = await api("/api/me");
     if (me.role === "MANAGER") {
-      [catalog, policy, liveReadiness] = await Promise.all([
+      [catalog, policy] = await Promise.all([
         api("/api/catalog"),
         api("/api/policy"),
-        api("/api/manager/live-status"),
       ]);
     }
     $("company").textContent = me.company;

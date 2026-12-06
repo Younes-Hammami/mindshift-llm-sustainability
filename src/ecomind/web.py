@@ -13,12 +13,11 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .data import LENGTHS, configs, load_profiles, row
-from .llm import live_status
+from .data import LENGTHS, configs, load_profiles
 from .greenproof import evaluate_switch, rebound
 from .policy import Policy, TASK_BENCHMARKS, model_family
-from .router import _avoided, _fp, route_request
-from .storage import PrivateCache, Store
+from .advisor import advise
+from .storage import Store
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -62,7 +61,7 @@ class SimplePolicy(BaseModel):
     approved_configs: list[str] = Field(max_length=100)
     quality_tolerance: float = Field(ge=0, allow_inf_nan=False)
     latency_limit: float = Field(ge=0, allow_inf_nan=False)
-    live_enabled: bool | None = None
+    priority: str | None = None
 
 
 class Simulation(BaseModel):
@@ -189,10 +188,6 @@ def create_app(db_path=None, profiles=None):
     def policy(user=Depends(manager)):
         return asdict(store.policy(user["company_id"]))
 
-    @app.get("/api/manager/live-status")
-    def provider_status(user=Depends(manager)):
-        return {**live_status(), "enabled": store.policy(user["company_id"]).live_mode}
-
     @app.put("/api/manager/policy")
     def save_policy(body: dict, user=Depends(manager)):
         try:
@@ -202,7 +197,7 @@ def create_app(db_path=None, profiles=None):
                 raise ValueError("Unknown dataset configuration")
             if not set(p.allowed_families) <= {model_family(c) for c in all_configs}:
                 raise ValueError("Unknown model family")
-            if not isinstance(p.live_mode, bool) or not isinstance(p.block_on_tradeoff, bool):
+            if not isinstance(p.block_on_tradeoff, bool):
                 raise ValueError("Policy flags must be booleans")
             return asdict(store.save_policy(user["company_id"], p))
         except (ValueError, TypeError, KeyError) as exc:
@@ -213,7 +208,7 @@ def create_app(db_path=None, profiles=None):
         if not set(body.approved_configs) <= set(configs(dataset())):
             raise HTTPException(422, "Choose configurations from the official dataset")
         # Edit only the visible settings; retain baseline, absolute floors, date rules,
-        # optimization priority, trade-off blocking and live authorization.
+        # optimization priority and trade-off blocking.
         p = asdict(store.policy(user["company_id"]))
         approved = list(dict.fromkeys(body.approved_configs))
         p.update(
@@ -223,8 +218,10 @@ def create_app(db_path=None, profiles=None):
             quality_gap_by_difficulty={d: body.quality_tolerance for d in ("low", "medium", "high")},
             max_ttft_s=body.latency_limit,
         )
-        if body.live_enabled is not None:
-            p["live_mode"] = body.live_enabled
+        if body.priority is not None:
+            if body.priority not in {"energy", "carbon", "water"}:
+                raise HTTPException(422, "Choose energy, carbon or water")
+            p["objective"] = body.priority
         return asdict(store.save_policy(user["company_id"], Policy(**p)))
 
     def compare_result(body, user):
@@ -280,104 +277,36 @@ def create_app(db_path=None, profiles=None):
         except (ValueError, TypeError) as exc:
             raise HTTPException(422, "Impact data is missing or invalid") from exc
 
-    @app.post("/api/employee/ask")
-    def ask(body: Prompt, user=Depends(employee)):
+    @app.post("/api/employee/analyze")
+    @app.post("/api/employee/ask", include_in_schema=False)
+    def analyze(body: Prompt, user=Depends(employee)):
         if not body.prompt.strip():
-            raise HTTPException(422, "Enter a request")
-        # Historical controls are for Manager comparisons, not Employee routing.
-        p = replace(store.policy(user["company_id"]), reference_date="latest")
-        receipt = route_request(body.prompt, p, dataset(), PrivateCache(store, user))
-        receipt = type(receipt)(**clean(receipt.to_dict()))
-        # The compact app report compares the baseline at exactly the selected output
-        # length/date. The reproducible engine evaluation separately retains A/B budgets.
-        length = receipt.length or p.baseline_length
-        baseline = row(dataset(), p.baseline_config, length, receipt.date_used) if receipt.date_used else None
-        receipt.baseline = _fp(baseline) if baseline is not None else None
-        receipt.baseline_config, receipt.baseline_length = p.baseline_config, length
-        receipt.avoided = (
-            _avoided(receipt.baseline, receipt.estimate)
-            if receipt.estimate or receipt.route in {"LOCAL", "CACHE"}
-            else None
-        )
-        store.record(user, p, receipt)
-        return employee_payload(receipt.to_dict())
-
-    def employee_payload(record):
-        # Explicit response allowlist: no policy, classifier, date controls, token budget,
-        # candidate profile dump, endpoint details or secrets reach an Employee.
-        result = {
-            k: record.get(k)
-            for k in [
-                "route",
-                "execution",
-                "answer",
-                "config",
-                "task",
-                "date_used",
-                "estimate",
-                "baseline",
-                "avoided",
-                "baseline_config",
-                "llm_calls",
-            ]
-        }
-        if not record.get("baseline_length"):  # Old stored receipts used the former fixed budget.
-            result.update(baseline=None, avoided=None)
-        for field in ("estimate", "baseline"):
-            if result[field]:
-                result[field] = {
-                    m: {"mean": value["mean"], "unit": value["unit"]} for m, value in result[field].items()
-                }
-        return result
+            raise HTTPException(422, "Enter a prompt to analyze")
+        p = store.policy(user["company_id"])
+        recommendation = clean(advise(body.prompt, p, dataset()))
+        store.record_advice(user, p, recommendation)
+        return recommendation
 
     @app.get("/api/employee/history")
     def history(user=Depends(employee)):
-        return [employee_payload(r) for r in store.history(user)]
+        return store.advice_history(user)
 
     @app.get("/api/manager/analytics")
     def analytics(user=Depends(manager)):
-        rows = store.history(user, company=True)
-        routes = {
-            route: sum(r["route"] == route for r in rows) for route in ["LOCAL", "CACHE", "LLM", "BLOCKED"]
+        records = store.advice_history(user, company=True)
+        statuses = {
+            status: sum(r["status"] == status for r in records)
+            for status in ["RECOMMENDED", "NO_LLM_NEEDED", "NOT_ENOUGH_DATA", "NO_ELIGIBLE_MODEL"]
         }
-        impacts = {}
-        for m in ("energy", "carbon", "water"):
-            served = [r for r in rows if r["route"] in {"LOCAL", "CACHE"} or r["estimate"] is not None]
-            paired = [
-                r
-                for r in served
-                if r["baseline"]
-                and r["baseline"][m]["mean"] is not None
-                and (r["estimate"] is None or r["estimate"][m]["mean"] is not None)
-            ]
-            impacts[m] = {
-                "covered_requests": len(paired),
-                "estimated_inference": sum(r["estimate"][m]["mean"] if r["estimate"] else 0 for r in paired),
-                "baseline": sum(r["baseline"][m]["mean"] for r in paired),
-            }
-        records = [
-            {
-                k: r.get(k)
-                for k in [
-                    "id",
-                    "created",
-                    "policy_version",
-                    "route",
-                    "execution",
-                    "task",
-                    "config",
-                    "llm_calls",
-                ]
-            }
-            for r in rows
-        ]
         return {
-            "total": len(rows),
-            "routes": routes,
-            "actual_llm_calls": sum(r["llm_calls"] for r in rows),
-            "simulations": sum(r["execution"] == "SIMULATION" for r in rows),
-            "impacts": impacts,
-            "records": records,
+            "total_analyses": len(records),
+            "statuses": statuses,
+            "llm_api_calls": 0,
+            "scope": "Recommendations only; no LLM or deterministic tool is executed.",
+            "records": [
+                {k: r[k] for k in ["id", "created", "status", "task", "configuration", "policy_version"]}
+                for r in records
+            ],
         }
 
     return app
