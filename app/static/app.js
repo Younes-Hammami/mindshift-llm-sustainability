@@ -1,37 +1,66 @@
 "use strict";
-let me, catalog, policy, currentView;
+let me, catalog, policy, comparison;
+let comparisonRequest = 0;
 const $ = (id) => document.getElementById(id);
-const esc = (v) =>
-  String(v ?? "Unknown").replace(
+const esc = (value) =>
+  String(value ?? "Unknown").replace(
     /[&<>"']/g,
     (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
         c
       ],
   );
-const number = (v, n = 2) =>
-  v === null || v === undefined
+const number = (v, digits = 2) =>
+  v === null || v === undefined || !Number.isFinite(Number(v))
     ? "Unknown"
-    : Number(v).toLocaleString("en-US", { maximumFractionDigits: n });
-const options = (values, selected) =>
+    : Number(v).toLocaleString("en-US", { maximumFractionDigits: digits });
+const tasks = {
+  general: "General questions",
+  writing: "Writing & translation",
+  coding: "Programming",
+  reasoning: "Reasoning",
+  math: "Mathematics",
+  long_context: "Long documents",
+  agentic: "Working with tools",
+};
+const benchmarks = {
+  q_index: "Intelligence Index",
+  q_livecodebench: "LiveCodeBench",
+  q_scicode: "SciCode",
+  q_gpqa: "GPQA Diamond",
+  q_hle: "Humanity’s Last Exam",
+  q_ifbench: "IFBench (instruction following)",
+  q_lcr: "Long-context reasoning",
+  q_aime25: "AIME 2025",
+  q_tau2: "Tool-use benchmark",
+  q_terminal: "Terminal-Bench",
+};
+const resources = {
+  energy: ["Energy", "Wh"],
+  carbon: ["Carbon", "gCO₂e"],
+  water: ["Water", "mL"],
+};
+const labels = {
+  PASS: "Recommended",
+  FAIL: "Not Recommended",
+  "INSUFFICIENT DATA": "Not Enough Data",
+  BLOCKED: "Not run",
+  "NOT EXECUTED": "Not run",
+  ERROR: "Request failed",
+};
+const badge = (value) =>
+  `<span class="badge ${["FAIL", "BLOCKED", "NOT EXECUTED", "ERROR"].includes(value) ? "bad" : ["INSUFFICIENT DATA", "SIMULATION"].includes(value) ? "warn" : ""}">${esc(labels[value] || value)}</span>`;
+const options = (values, selected, names = {}) =>
   values
     .map(
       (v) =>
-        `<option value="${esc(v)}" ${Array.isArray(selected) ? (selected.includes(v) ? "selected" : "") : v === selected ? "selected" : ""}>${esc(v)}</option>`,
+        `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(names[v] || v)}</option>`,
     )
     .join("");
-const badge = (v) =>
-  `<span class="badge ${["FAIL", "BLOCKED", "ERROR"].includes(v) ? "bad" : ["SIMULATION", "INSUFFICIENT DATA", "NOT EXECUTED"].includes(v) ? "warn" : ""}">${esc(v)}</span>`;
 const notice = (text, kind = "") =>
-  `<div class="notice ${kind}">${esc(text)}</div>`;
-const kpi = (label, value, note) =>
-  `<div class="card"><div class="kpi-label">${esc(label)}</div><div class="kpi-value">${esc(value)}</div><div class="kpi-note">${esc(note)}</div></div>`;
-const table = (rows, keys) =>
-  !rows.length
-    ? '<div class="empty">No records yet. Activity will appear here after an employee submits a request.</div>'
-    : `<div class="table-wrap"><table><thead><tr>${keys.map((k) => `<th>${esc(k.replaceAll("_", " "))}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${keys.map((k) => `<td>${["route", "execution", "status"].includes(k) ? badge(r[k]) : esc(typeof r[k] === "number" ? number(r[k], 3) : r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  `<p class="notice ${kind}">${esc(text)}</p>`;
 async function api(url, method = "GET", data) {
-  const r = await fetch(url, {
+  const response = await fetch(url, {
     method,
     headers: {
       "Content-Type": "application/json",
@@ -39,264 +68,273 @@ async function api(url, method = "GET", data) {
     },
     ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
   });
-  if (r.status === 401) {
+  if (response.status === 401) {
     location.href = "/login";
-    throw Error("Session expired");
+    throw Error("Please sign in again.");
   }
-  const body = await r.json();
-  if (!r.ok)
+  const body = await response.json();
+  if (!response.ok)
     throw Error(
       typeof body.detail === "string"
         ? body.detail
-        : "Please check your inputs.",
+        : "Check the values and try again.",
     );
   return body;
 }
-function head(title, description) {
-  $("breadcrumb").textContent = title;
-  return `<div class="page-head"><div><span class="eyebrow">${me.role === "MANAGER" ? "AI GOVERNANCE" : "YOUR AI WORKSPACE"}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><span class="pill">Policy v${policy.version}</span></div>`;
-}
-function policyNote() {
-  $("policy-summary").textContent =
-    `v${policy.version} · ${policy.objective} priority · ${policy.live_mode ? "Live only with verified mapping" : "Simulation mode"}`;
-}
-function runForm(id, handler) {
-  $(id).addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const b = e.target.querySelector("button[type=submit]");
-    b.disabled = true;
+function formAction(id, action, loading) {
+  $(id).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.target.querySelector("button[type=submit]"),
+      original = button.textContent;
+    button.disabled = true;
+    button.textContent = loading;
     $("global-error").textContent = "";
     try {
-      await handler(new FormData(e.target));
-    } catch (err) {
-      $("global-error").textContent = err.message;
+      await action(new FormData(event.target));
+    } catch (error) {
+      $("global-error").textContent = error.message;
+      $("global-error").scrollIntoView({ block: "nearest" });
     } finally {
-      b.disabled = false;
+      button.disabled = false;
+      button.textContent = original;
     }
   });
 }
-function comparisonFields() {
-  return `<div class="form-grid"><div><label for="current">Current configuration</label><select name="current" id="current">${options(catalog.configs, policy.baseline_config)}</select></div><div><label for="candidate">Candidate configuration</label><select name="candidate" id="candidate">${options(catalog.configs, "GPT-5 (low)")}</select></div><div><label for="length">Output length</label><select name="length" id="length">${options(catalog.lengths, "Long")}</select></div><div><label for="target_date">Requested snapshot date</label><input id="target_date" name="target_date" type="date" value="${catalog.date_max}" min="${catalog.date_min}" max="${catalog.date_max}"></div></div>`;
+function contextLine(date, length, gap) {
+  return `<p class="context-line">Snapshot: <b>${esc(date || "Unavailable")}</b><span>Answer length: <b>${esc(length || "Not applicable")}</b></span>${gap ? `<span>Nearest common snapshot, ${esc(gap)} day${gap === 1 ? "" : "s"} from your date</span>` : ""}</p>`;
 }
-function impactBars(impacts) {
-  return Object.entries(impacts)
+function comparisonBody() {
+  return {
+    current: $("current").value,
+    candidate: $("candidate").value,
+    task: $("task").value,
+    length: $("length").value,
+    target_date: $("target_date").value,
+  };
+}
+function average(values) {
+  const numbers = Object.values(values);
+  return numbers.length &&
+    numbers.every((v) => v !== null && Number.isFinite(v))
+    ? numbers.reduce((a, b) => a + b, 0) / numbers.length
+    : null;
+}
+function qualityRows(result) {
+  if (!result.quality_detail) return "";
+  return Object.entries(result.quality_detail.current)
     .map(
-      ([metric, r]) =>
-        `<div class="section-title"><h3>${esc(metric[0].toUpperCase() + metric.slice(1))} <span class="muted tiny">${{ energy: "Wh", carbon: "gCO₂e", water: "mL" }[metric]}</span></h3><span class="tiny muted">${r.covered_requests} paired requests</span></div><div class="bar-row"><span>Baseline</span><meter min="0" max="${Math.max(r.baseline, r.estimated_inference, 1)}" value="${r.baseline}"></meter><b>${number(r.baseline, 1)}</b></div><div class="bar-row"><span>EcoMind</span><meter min="0" max="${Math.max(r.baseline, r.estimated_inference, 1)}" value="${r.estimated_inference}"></meter><b>${number(r.estimated_inference, 1)}</b></div>`,
+      ([name, value]) =>
+        `<tr><th scope="row">${esc(benchmarks[name] || name)}</th><td>${number(value)}</td><td>${number(result.quality_detail.candidate[name])}</td></tr>`,
     )
     .join("");
 }
-async function overview() {
-  const a = await api("/api/manager/analytics");
-  $("content").innerHTML =
-    head(
-      "Environmental overview",
-      "A clear view of your company’s AI decisions and estimated inference impact.",
-    ) +
-    `<div class="kpis">${kpi("Total requests", a.total, "Stored company activity")}${kpi("Local + cached answers", a.routes.LOCAL + a.routes.CACHE, "No new provider call")}${kpi("Actual API attempts", a.actual_llm_calls, `${a.simulations} simulated decisions`)}${kpi("Policy version", `v${policy.version}`, `${policy.allowed_configs.length} approved configurations`)}</div><div class="grid2"><div class="card"><div class="section-title"><h3>Estimated inference impact</h3><span class="pill">BASELINE COMPARISON</span></div>${impactBars(a.impacts)}<p class="chart-note">Includes paired, served requests only. Simulations estimate a scenario; local/cache processing is excluded. Blocked and unattributable calls earn no savings.</p></div><div class="card"><h3>How requests are handled</h3>${Object.entries(
-      a.routes,
+function recommendation(result) {
+  if (result.status === "INSUFFICIENT DATA")
+    return "We need comparable data for both models at this date and answer length. Try another date or model.";
+  if (result.status === "PASS")
+    return `The candidate meets your quality and response-time limits and uses less estimated ${policy.objective}.`;
+  const reasons = result.checks
+    .filter(([, ok]) => !ok)
+    .map(
+      ([name]) =>
+        ({
+          quality: "The quality drop is larger than your tolerance.",
+          "quality floor":
+            "The candidate falls below a required quality score.",
+          latency: "The candidate is slower than your response-time limit.",
+          objective: `The candidate does not reduce estimated ${policy.objective}.`,
+          "trade-off": "A resource increase is blocked by your company policy.",
+        })[name] || "A company requirement is not met.",
+    );
+  return (
+    reasons.join(" ") || "The candidate does not meet all company requirements."
+  );
+}
+function renderComparison(result) {
+  const q = result.quality_detail;
+  const rows = q
+    ? `<tr><th scope="row">Task quality <small>Benchmark score, higher is better</small></th><td>${number(average(q.current))}</td><td>${number(average(q.candidate))}</td></tr><tr><th scope="row">Response time <small>Seconds to first answer</small></th><td>${number(result.ttft[0])} s</td><td>${number(result.ttft[1])} s</td></tr>`
+    : "";
+  const impacts = (result.metrics || [])
+    .map(
+      (m) =>
+        `<tr><th scope="row">${esc(resources[m.metric][0])} <small>${esc(resources[m.metric][1])} per answer</small></th><td>${number(m.current)}</td><td>${number(m.candidate)}</td></tr>`,
     )
-      .map(
-        ([route, n]) =>
-          `<div class="bar-row"><span>${route}</span><meter min="0" max="${Math.max(a.total, 1)}" value="${n}"></meter><b>${n}</b></div>`,
-      )
-      .join(
-        "",
-      )}<div class="callout">Quality first, then impact.<br>Your approved models, benchmark floors and latency limits are checked for every employee request.</div><p class="tiny muted">Dataset: ${number(catalog.rows, 0)} profiles · ${catalog.configs.length} configurations<br>${catalog.date_min} → ${catalog.date_max}</p></div></div><div class="card"><div class="section-title"><h3>Recent company activity</h3><span class="muted tiny">Answers remain private to each employee</span></div>${table(a.records.slice(0, 8), ["created", "route", "execution", "task", "config", "policy_version"])}</div>`;
+    .join("");
+  return `<div class="card result-card"><div class="section-title"><h2>Your recommendation</h2>${badge(result.status)}</div><p class="result-explanation">${esc(recommendation(result))}</p>${contextLine(result.date_used, result.length, result.gap_days)}${result.tradeoffs.map((w) => notice("Environmental trade-off: " + w, "warn")).join("")}${result.metrics ? `<div class="table-wrap"><table class="comparison-table"><caption class="sr-only">Current and candidate quality, response time and estimated environmental resources</caption><thead><tr><th scope="col">What we compare</th><th scope="col">Current model</th><th scope="col">Candidate model</th></tr></thead><tbody>${rows}${impacts}</tbody></table></div>` : ""}<details class="evidence"><summary>See the scientific evidence</summary><p class="detail">${esc(result.explanation)}</p>${result.missing?.length ? notice("Missing evidence: " + result.missing.join(", "), "warn") : ""}${q ? `<div class="table-wrap"><table><caption>Relevant task benchmarks · ${esc(tasks[result.task])}</caption><thead><tr><th scope="col">Benchmark</th><th scope="col">Current</th><th scope="col">Candidate</th></tr></thead><tbody>${qualityRows(result)}</tbody></table></div>` : ""}${result.metrics ? `<p class="detail">Modelled standard deviation (current / candidate): ${result.metrics.map((m) => `${esc(resources[m.metric][0])} ${number(m.current_std)} / ${number(m.candidate_std)} ${esc(m.unit)}`).join("; ")}. This describes dispersion, not a confidence interval.</p>` : ""}</details></div>${result.metrics ? simulationSection() : ""}`;
 }
-async function compareView(tradeoffs = false) {
-  const title = tradeoffs ? "Environmental Trade-offs" : "AI Model Comparison";
-  $("content").innerHTML =
-    head(
-      title,
-      tradeoffs
-        ? "See when an improvement in one resource increases another."
-        : "Compare quality, latency and modelled resources at the same date and output length.",
-    ) +
-    `<div class="card"><form id="compare-form">${comparisonFields()}<label for="task">Task category</label><select id="task" name="task">${options(catalog.tasks, "agentic")}</select><p class="help">Configuration names include reasoning effort and deployment variants. Missing evidence stays unknown.</p><button type="submit">${tradeoffs ? "Detect trade-offs" : "Compare configurations"} →</button></form></div><div id="comparison-result"></div>`;
-  runForm("compare-form", async (f) => {
-    const r = await api("/api/manager/compare", "POST", Object.fromEntries(f));
-    $("comparison-result").innerHTML =
-      `<div class="card"><div class="section-title"><h2>Decision evidence</h2>${badge(r.status)}</div>${notice(r.explanation, r.status === "FAIL" ? "bad" : r.status === "PASS" ? "" : "warn")}${r.checks.map(([name, ok, text]) => `<p class="detail">${ok ? "✓" : "×"} <b>${esc(name)}</b> — ${esc(text)}</p>`).join("")}${r.missing?.map((x) => notice("Missing evidence: " + x, "warn")).join("") || ""}<h3>Environmental Trade-offs</h3>${r.tradeoffs.length ? r.tradeoffs.map((x) => notice(x, "warn")).join("") : '<p class="detail">No opposing changes detected among known values. Review the full table for missing evidence.</p>'}${r.metrics ? table(r.metrics, ["metric", "unit", "current", "current_std", "candidate", "candidate_std", "change_%"]) : ""}<p class="chart-note">Snapshot ${esc(r.date_used)} · fallback ${esc(r.gap_days)} days · output ${esc(r.length)}. Standard deviation describes modelled dispersion.</p>${
-        r.quality_detail
-          ? `<h3>Task quality benchmarks</h3>${table(
-              Object.entries(r.quality_detail.current).map(
-                ([benchmark, value]) => ({
-                  benchmark,
-                  current: value,
-                  candidate: r.quality_detail.candidate[benchmark],
-                }),
-              ),
-              ["benchmark", "current", "candidate"],
-            )}<p class="detail">Time to first answer token: ${number(r.ttft[0])} → ${number(r.ttft[1])} seconds.</p>`
-          : ""
-      }</div>`;
-  });
+function simulationSection() {
+  return `<details class="card expandable" id="usage-section"><summary>Simulate Higher Usage <span>When could savings disappear?</span></summary><p class="detail">Uses the models, date and answer length in your comparison above. More requests can cancel a smaller per-answer footprint.</p><form id="sim-form"><div class="form-grid three"><div><label for="metric">Resource</label><select id="metric" name="metric">${options(Object.keys(resources), policy.objective, Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, v[0]])))}</select></div><div><label for="volume">Current monthly requests</label><input id="volume" name="volume" type="number" value="1000" min="1" max="1000000000000" required></div><div><label for="growth">Future usage (× current)</label><input id="growth" name="growth" type="number" value="4" min="0.01" max="1000" step="0.01" required></div></div><button type="submit" class="secondary">Simulate usage</button></form><div id="sim-result" aria-live="polite"></div></details>`;
 }
-async function simulator() {
-  $("content").innerHTML =
-    head(
-      "Usage Impact Simulator",
-      "Find the request volume at which per-request savings disappear.",
-    ) +
-    `<div class="card"><form id="sim-form">${comparisonFields()}<div class="form-grid"><div><label for="metric">Environmental resource</label><select id="metric" name="metric">${options(["energy", "carbon", "water"], policy.objective)}</select></div><div><label for="volume">Baseline monthly requests</label><input id="volume" name="volume" type="number" value="1000" min="1" max="1000000000000" required></div><div><label for="growth">Expected volume multiplier</label><input id="growth" name="growth" type="number" value="4" min="0.01" max="1000" step="0.01" required></div></div><button type="submit">Simulate usage →</button></form></div><div id="sim-result"></div>`;
-  runForm("sim-form", async (f) => {
-    const body = Object.fromEntries(f);
-    body.volume = Number(body.volume);
-    body.growth = Number(body.growth);
-    const r = await api("/api/manager/simulate", "POST", body);
-    $("sim-result").innerHTML =
-      `<div class="kpis">${kpi("Break-even growth", number(r.break_even_factor) + "×", "Beyond this, total impact rises")}${kpi("Break-even requests", number(r.break_even_volume, 0), "At the selected baseline volume")}</div>${notice(`Snapshot ${r.date_used} · ${r.length} output · ${r.metric} (${r.unit}). Constant per-query estimates; no infrastructure scale effects modelled.`)}<div class="card">${table(r.table, ["volume_factor", "baseline_total", "new_total", "change_%"])}</div>`;
-  });
-}
-async function policies() {
-  $("content").innerHTML =
-    head(
-      "Company AI Policies",
-      "Set the boundaries your employees’ assistant must follow.",
-    ) +
-    `<form id="policy-form"><div class="grid2"><div class="card"><h3>Approved AI configurations</h3><label for="baseline_config">Fixed-model baseline</label><select id="baseline_config" name="baseline_config">${options(catalog.configs, policy.baseline_config)}</select><label for="baseline_length">Baseline output length</label><select id="baseline_length" name="baseline_length">${options(catalog.lengths, policy.baseline_length)}</select><label for="allowed_families">Approved model families</label><select id="allowed_families" name="allowed_families" multiple>${options(catalog.families, policy.allowed_families)}</select><p class="help">Use Ctrl / Cmd to select several. A configuration must satisfy both approval lists.</p><label for="allowed_configs">Approved configurations</label><select id="allowed_configs" name="allowed_configs" multiple>${options(catalog.configs, policy.allowed_configs)}</select></div><div class="card"><h3>Quality & performance</h3><label for="objective">Resource to optimize</label><select id="objective" name="objective">${options(["energy", "carbon", "water"], policy.objective)}</select><label for="max_ttft_s">Maximum time to first answer token (seconds)</label><input id="max_ttft_s" name="max_ttft_s" type="number" min="0" step="0.1" required value="${policy.max_ttft_s}"><label for="max_quality_drop">Maximum quality drop for comparisons (points)</label><input id="max_quality_drop" name="max_quality_drop" type="number" min="0" step="0.1" required value="${policy.max_quality_drop}"><h3>Routing quality gaps vs baseline</h3>${["low", "medium", "high"].map((k) => `<label for="gap_${k}">${k} difficulty: maximum gap (points)</label><input id="gap_${k}" name="gap_${k}" type="number" min="0" step="0.1" required value="${policy.quality_gap_by_difficulty[k]}">`).join("")}<label for="quality_task">Task benchmark floor</label><select id="quality_task">${options(catalog.tasks, "general")}</select><label for="quality_floor">Minimum benchmark score (optional)</label><input id="quality_floor" type="number" min="0" step="0.1" placeholder="No absolute floor"><div class="checkbox-row"><input id="block_on_tradeoff" type="checkbox" ${policy.block_on_tradeoff ? "checked" : ""}><label for="block_on_tradeoff">Reject configurations that increase any resource</label></div><div class="checkbox-row"><input id="live_mode" type="checkbox" ${policy.live_mode ? "checked" : ""}><label for="live_mode">Authorize live API execution</label></div><p class="detail">Live execution also requires operator opt-in, a key and an independently verified endpoint mapping. Otherwise the result is explicitly a simulation.</p><label for="reference_date">Snapshot date (latest or YYYY-MM-DD)</label><input id="reference_date" value="${esc(policy.reference_date)}" required><label for="max_gap_days">Maximum date fallback (days)</label><input id="max_gap_days" type="number" min="0" max="7" value="${policy.max_gap_days}" required></div></div><button type="submit">Save company policy →</button> <span id="policy-message" role="status"></span></form>`;
-  $("quality_task").onchange = () => {
-    $("quality_floor").value =
-      policy.min_quality_by_task[$("quality_task").value] ?? "";
-  };
-  $("quality_task").onchange();
-  runForm("policy-form", async (f) => {
-    const p = {
-      ...policy,
-      baseline_config: f.get("baseline_config"),
-      baseline_length: f.get("baseline_length"),
-      allowed_configs: f.getAll("allowed_configs"),
-      allowed_families: f.getAll("allowed_families"),
-      objective: f.get("objective"),
-      max_ttft_s: Number(f.get("max_ttft_s")),
-      max_quality_drop: Number(f.get("max_quality_drop")),
-      quality_gap_by_difficulty: Object.fromEntries(
-        ["low", "medium", "high"].map((k) => [k, Number(f.get("gap_" + k))]),
-      ),
-      block_on_tradeoff: $("block_on_tradeoff").checked,
-      live_mode: $("live_mode").checked,
-      reference_date: $("reference_date").value,
-      max_gap_days: Number($("max_gap_days").value),
-      min_quality_by_task: { ...policy.min_quality_by_task },
-    };
-    if ($("quality_floor").value !== "")
-      p.min_quality_by_task[$("quality_task").value] = Number(
-        $("quality_floor").value,
+function attachSimulation() {
+  if (!$("sim-form")) return;
+  formAction(
+    "sim-form",
+    async (f) => {
+      const saved = comparison;
+      const r = await api("/api/manager/simulate", "POST", {
+        current: saved.current,
+        candidate: saved.candidate,
+        length: saved.length,
+        target_date: saved.date_used,
+        metric: f.get("metric"),
+        volume: Number(f.get("volume")),
+        growth: Number(f.get("growth")),
+      });
+      if (comparison !== saved) return;
+      const selected = r.table.find(
+        (row) => row.volume_factor === Number(f.get("growth")),
       );
-    else delete p.min_quality_by_task[$("quality_task").value];
-    policy = await api("/api/manager/policy", "PUT", p);
-    policyNote();
-    $("policy-message").textContent =
-      `Saved v${policy.version}. Applies to the next employee request.`;
+      $("sim-result").innerHTML =
+        notice(
+          `Savings disappear above ${number(r.break_even_factor)}× current usage (about ${number(r.break_even_volume, 0)} requests).`,
+        ) +
+        `<p>At ${number(f.get("growth"))}× usage, estimated ${esc(r.metric)} is <b>${number(Math.abs(selected["change_%"]), 1)}% ${selected["change_%"] > 0 ? "higher" : "lower"}</b> than today.</p><p class="detail">Same per-answer estimate at every volume. Infrastructure scale effects are excluded.</p>`;
+    },
+    "Simulating…",
+  );
+}
+function dataSection() {
+  return `<details class="card expandable" id="data-section"><summary>How our data works <span>From the official dataset to a decision</span></summary><ol class="data-flow" aria-label="Dataset process"><li><b>Official CSV</b><span>MindShift dataset</span></li><li><b>Cleaning</b><span>Keep unknowns, combine duplicates</span></li><li><b>Profiles</b><span>Quality, performance, environment</span></li><li><b>Comparison</b><span>Same date and answer length</span></li><li><b>Recommendation</b><span>Quality and speed before savings</span></li></ol><div id="data-context">${dataContext()}</div><p class="detail">Energy is in Wh, carbon in gCO₂e and water in mL per answer. The comparison uses benchmarks relevant to your chosen task. Missing scores remain unknown. We can use a common snapshot within seven days of the requested date; we always show the date used and never change the answer length for you.</p></details>`;
+}
+function dataContext() {
+  const r = comparison;
+  return (
+    contextLine(
+      r ? r.date_used : catalog.date_max,
+      r?.length || "Long",
+      r?.gap_days,
+    ) +
+    `<p class="detail">${
+      r
+        ? `Task: <b>${esc(tasks[r.task])}</b>. Relevant benchmarks: ${
+            r.quality_detail
+              ? Object.keys(r.quality_detail.current)
+                  .map((b) => esc(benchmarks[b] || b))
+                  .join(", ")
+              : "not available for this comparison"
+          }.`
+        : "Choose a task and compare to see its relevant benchmarks."
+    }</p>`
+  );
+}
+function policySection() {
+  const gaps = Object.values(policy.quality_gap_by_difficulty);
+  const mixed = gaps.some((v) => v !== policy.max_quality_drop);
+  return `<details class="card expandable" id="policy-section"><summary>Company AI policy <span>Choose what your assistant may use</span></summary><form id="policy-form"><fieldset><legend>Approved configurations <span id="approved-count" class="muted tiny"></span></legend><p class="detail">A configuration is a model with a particular reasoning effort or deployment. Only checked configurations can be used.</p><label class="sr-only" for="config-search">Find a configuration</label><input type="search" id="config-search" placeholder="Find a model…" autocomplete="off"><div class="approval-list">${catalog.configs.map((c, i) => `<label class="approval-option" data-config="${esc(c.toLowerCase())}" for="approved-${i}"><input type="checkbox" id="approved-${i}" name="approved_configs" value="${esc(c)}" ${policy.allowed_configs.includes(c) ? "checked" : ""}><span>${esc(c)}</span></label>`).join("")}</div><p id="approval-empty" class="detail" hidden>No matching configurations.</p></fieldset><div class="form-grid"><div><label for="quality-tolerance">Quality tolerance (benchmark points)</label><input id="quality-tolerance" name="quality_tolerance" type="number" min="0" step="0.1" value="${policy.max_quality_drop}" required><p class="help">Maximum drop from the reference model. Saving applies this tolerance to comparisons and every assistant task.</p></div><div><label for="latency-limit">Response-time limit (seconds)</label><input id="latency-limit" name="latency_limit" type="number" min="0" step="0.1" value="${policy.max_ttft_s}" required><p class="help">Maximum wait for the first answer token.</p></div></div>${mixed ? '<p class="detail" id="legacy-limits">Your existing assistant limits vary by task difficulty. They stay unchanged until you save this single tolerance.</p>' : ""}<p class="detail">Employee reference: ${esc(policy.baseline_config)}, ${esc(policy.baseline_length)} output. Priority: ${esc(policy.objective)}. Other scientific safeguards remain active.</p><button type="submit">Save policy</button><p id="policy-message" class="detail" role="status"></p></form></details>`;
+}
+function attachPolicy() {
+  const updateCount = () => {
+    $("approved-count").textContent =
+      `${document.querySelectorAll(".approval-option input:checked").length} selected`;
+  };
+  document
+    .querySelectorAll(".approval-option input")
+    .forEach((input) => input.addEventListener("change", updateCount));
+  updateCount();
+  $("config-search").addEventListener("input", () => {
+    const text = $("config-search").value.trim().toLowerCase();
+    let visible = 0;
+    document.querySelectorAll(".approval-option").forEach((option) => {
+      option.hidden = !option.dataset.config.includes(text);
+      if (!option.hidden) visible++;
+    });
+    $("approval-empty").hidden = visible > 0;
   });
+  formAction(
+    "policy-form",
+    async (f) => {
+      policy = await api("/api/manager/policy/simple", "PUT", {
+        approved_configs: f.getAll("approved_configs"),
+        quality_tolerance: Number(f.get("quality_tolerance")),
+        latency_limit: Number(f.get("latency_limit")),
+      });
+      $("policy-message").textContent =
+        "Saved. Your assistant will use these settings on its next request.";
+      $("legacy-limits")?.remove();
+      // Recommendations depend on policy: remove stale results rather than leaving a previous approval on screen.
+      invalidateComparison(
+        "Company settings changed. Compare again to update the recommendation.",
+      );
+    },
+    "Saving…",
+  );
 }
-async function analytics() {
-  const a = await api("/api/manager/analytics");
+function invalidateComparison(
+  message = "The selection changed. Click Compare to update the recommendation.",
+) {
+  comparisonRequest++;
+  comparison = null;
+  $("comparison-result").innerHTML =
+    `<div class="empty result-placeholder">${esc(message)}</div>`;
+  $("data-context").innerHTML = dataContext();
+}
+function managerPage() {
   $("content").innerHTML =
-    head(
-      "Company Usage Analytics",
-      "Activity from persisted application records, scoped to your company.",
-    ) +
-    `<div class="kpis">${kpi("Requests", a.total, "All stored routes")}${kpi("LOCAL", a.routes.LOCAL, "Computed answers")}${kpi("CACHE", a.routes.CACHE, "Valid prior answers")}${kpi("Actual API attempts", a.actual_llm_calls, `${a.simulations} simulations`)}</div><div class="card">${impactBars(a.impacts)}</div><div class="card">${table(a.records, ["created", "route", "execution", "task", "config", "policy_version", "llm_calls"])}</div>`;
+    `<div class="page-head"><span class="eyebrow">A BETTER CHOICE, BACKED BY DATA</span><h1>AI Model Comparison</h1><p>Compare two models. Keep the quality you need and understand their environmental trade-offs.</p></div><div class="card"><form id="compare-form"><div class="form-grid three"><div><label for="current">Current model</label><select id="current" name="current">${options(catalog.configs, policy.baseline_config)}</select></div><div><label for="candidate">Candidate model</label><select id="candidate" name="candidate">${options(catalog.configs, "GPT-5 (low)")}</select></div><div><label for="task">Task type</label><select id="task" name="task">${options(catalog.tasks, "agentic", tasks)}</select></div></div><details class="comparison-options"><summary>Comparison details <span>Snapshot date and answer length</span></summary><div class="form-grid"><div><label for="target_date">Snapshot date</label><input id="target_date" name="target_date" type="date" value="${policy.reference_date === "latest" ? catalog.date_max : esc(policy.reference_date)}" min="${catalog.date_min}" max="${catalog.date_max}" required></div><div><label for="length">Answer length</label><select id="length" name="length">${options(catalog.lengths, "Long")}</select></div></div><p class="detail">Both models use the same date and answer length. Unknown evidence is never treated as zero.</p></details><button type="submit">Compare</button></form></div><div id="comparison-result" aria-live="polite"><div class="empty result-placeholder">Choose your models and task, then compare.</div></div>${policySection()}${dataSection()}`;
+  formAction(
+    "compare-form",
+    async () => {
+      const request = ++comparisonRequest;
+      policy = await api("/api/policy");
+      const result = await api(
+        "/api/manager/compare",
+        "POST",
+        comparisonBody(),
+      );
+      if (request !== comparisonRequest) return;
+      comparison = result;
+      $("comparison-result").innerHTML = renderComparison(result);
+      $("data-context").innerHTML = dataContext();
+      attachSimulation();
+    },
+    "Comparing…",
+  );
+  $("compare-form").addEventListener("change", () => invalidateComparison());
+  attachPolicy();
 }
-function renderReceipt(r) {
-  return `<div class="card receipt"><div class="section-title"><h2>AI Usage Report</h2>${badge(r.execution)}</div><div class="kpis">${kpi("Route", r.route, "Local classification · 0 classifier API calls")}${kpi("Actual API attempts", r.llm_calls, "No automatic retries")}${kpi("Output bucket", r.length || "None", "No silent length substitution")}${kpi("Policy", `v${r.policy_version ?? "—"}`, r.task)}</div><p class="detail">${esc(r.config || "No LLM configuration used")} · ${esc(r.difficulty)} difficulty · snapshot ${esc(r.date_used || "Unavailable")}</p><div class="answer">${esc(r.answer)}</div><p class="detail">${esc(r.footprint_basis)}</p>${
-    r.baseline
-      ? table(
-          ["energy", "carbon", "water"].map((m) => ({
-            resource: m,
-            unit: r.baseline[m].unit,
-            estimate: r.estimate
-              ? r.estimate[m].mean
-              : r.route === "LOCAL" || r.route === "CACHE"
-                ? 0
-                : null,
-            baseline: r.baseline[m].mean,
-            avoided: r.avoided?.[m]?.abs ?? null,
-            dispersion: r.estimate?.[m]?.std ?? null,
-          })),
-          ["resource", "unit", "estimate", "baseline", "avoided", "dispersion"],
-        )
-      : notice(
-          "No defensible paired footprint is available; no environmental saving is claimed.",
-          "warn",
-        )
-  }<p class="chart-note">Baseline uses the company’s fixed output budget. Configuration-only comparisons use matching output lengths in AI Model Comparison. Zero in LOCAL/CACHE rows means no new LLM inference; total processing impact is unknown.</p>${r.notes.map((n) => notice(n, "warn")).join("")}${r.tip ? notice(r.tip) : ""}${r.candidates.length ? `<details><summary>Why this configuration?</summary>${table(r.candidates, ["config", "eligible", "quality", "ttft_s", "objective", "reason"])}</details>` : ""}</div>`;
+function environmentalReport(r) {
+  const noInference = ["LOCAL", "CACHE"].includes(r.route);
+  const simulated = r.execution === "SIMULATION";
+  const usable = r.baseline && (r.estimate || noInference);
+  return `<section class="impact-report" aria-label="Environmental Impact"><div class="section-title"><h3>Environmental Impact</h3><span class="detail">${simulated ? "Estimated scenario" : "LLM inference only"}</span></div><div class="impact-grid">${Object.entries(
+    resources,
+  )
+    .map(([key, [label, unit]]) => {
+      const value = r.estimate?.[key]?.mean ?? (noInference ? 0 : null);
+      const base = r.baseline?.[key]?.mean;
+      return `<div class="impact-metric"><span>${label}</span><strong>${number(value, 3)} <small>${unit}</small></strong><span class="baseline-value">Reference: ${number(base, 3)} ${unit}</span></div>`;
+    })
+    .join(
+      "",
+    )}</div><p class="detail">${usable ? `Compared with ${esc(r.baseline_config || policy.baseline_config)} (${esc(r.baseline_length || policy.baseline_length)} output), snapshot ${esc(r.date_used)}.` : "No defensible environmental saving is available for this request."}</p>${simulated ? '<p class="detail">These are modelled estimates for the proposed configuration. No API call or real resource saving is claimed.</p>' : noInference ? '<p class="detail">No new LLM call. Local/cache processing still uses resources; its impact is unknown and excluded.</p>' : '<p class="detail">A live provider’s infrastructure cannot be verified from its model name. Its footprint is unknown.</p>'}</section>`;
 }
-async function assistant() {
+function renderAnswer(r) {
+  const actual = ["LOCAL", "CACHE", "LIVE"].includes(r.execution);
+  return `<div class="card answer-card"><div class="section-title"><h2>${actual ? "Your answer" : r.execution === "SIMULATION" ? "Routing decision" : "Request not completed"}</h2><div class="route-labels">${r.route === "LLM" ? '<span class="route-name">LLM</span>' : ""}${badge(r.execution)}</div></div>${actual ? `<div class="answer">${esc(r.answer)}</div>` : r.execution === "SIMULATION" ? notice(`No API call was made. EcoMind would use ${r.config || "the selected configuration"} for this ${r.length?.toLowerCase() || ""} answer.`, "warn") : notice(r.execution === "ERROR" ? "The provider could not finish this request. No automatic retry was made." : "No approved configuration meets the company’s quality, response-time or data requirements. Ask your Manager to review the policy.", "warn")}<p class="answer-context">${esc(tasks[r.task] || "Local calculation")}${r.config ? ` · ${esc(r.config)}` : ""}${r.length ? ` · ${esc(r.length)} answer` : ""}</p>${environmentalReport(r)}</div>`;
+}
+function employeePage() {
   $("content").innerHTML =
-    head(
-      "Smart AI Assistant",
-      "Ask your question. EcoMind checks local tools, valid cache and approved AI configurations.",
-    ) +
-    notice(
-      `Company policy v${policy.version} · ${policy.objective} priority · ${policy.max_ttft_s}s maximum first-token latency. ${policy.live_mode ? "Live execution requires an operator-verified mapping." : "LLM requests run in SIMULATION; no generated answer is claimed."}`,
-    ) +
-    `<div class="card"><div class="section-title"><h3>What can we help you with?</h3><span class="pill">GOVERNED BY YOUR COMPANY</span></div><div class="actions examples"><button class="secondary" id="example-local">Calculate 125 × 8</button><button class="secondary" id="example-email">Draft a short email</button><button class="secondary" id="example-code">Write a Python function</button></div><form id="ask-form"><label for="prompt">Your request</label><textarea id="prompt" name="prompt" placeholder="Describe what you need…" maxlength="20000" required></textarea><div class="actions"><button type="submit">Send request →</button><span class="detail">Your raw prompt is not saved in usage history.</span></div></form></div><div id="receipt"></div>`;
+    `<div class="page-head"><span class="eyebrow">THE RIGHT AI, ONLY WHEN NEEDED</span><h1>Smart AI Assistant</h1><p>Tell us what you need. EcoMind chooses local tools, a saved answer or an approved AI model.</p></div><div class="card"><form id="ask-form"><label for="prompt">Your prompt</label><textarea id="prompt" name="prompt" placeholder="What would you like help with?" maxlength="20000" required></textarea><div class="assistant-actions"><div class="examples"><button class="secondary" type="button" id="example-local">Try a calculation</button><button class="secondary" type="button" id="example-email">Try an email</button></div><button type="submit">Send</button></div><p class="detail privacy-note">Company rules apply automatically. Classification happens locally, with no extra AI call.</p></form></div><div id="receipt" aria-live="polite"></div>`;
   $("example-local").onclick = () => {
     $("prompt").value = "125 x 8";
+    $("prompt").focus();
   };
   $("example-email").onclick = () => {
     $("prompt").value = "Draft a short email confirming Tuesday's meeting";
+    $("prompt").focus();
   };
-  $("example-code").onclick = () => {
-    $("prompt").value =
-      "Write a Python function that parses ISO dates and handles edge cases";
-  };
-  runForm("ask-form", async (f) => {
-    const r = await api("/api/employee/ask", "POST", {
-      prompt: f.get("prompt"),
-    });
-    $("receipt").innerHTML = renderReceipt(r);
-  });
-}
-async function history() {
-  const rows = await api("/api/employee/history");
-  $("content").innerHTML =
-    head(
-      "Personal Usage History",
-      "Your own answers and routing evidence, stored across sessions.",
-    ) +
-    `<div class="card">${table(rows, ["id", "created", "route", "execution", "task", "config", "policy_version"])}</div>${rows.map((r) => `<details class="card"><summary>Request #${r.id} · ${esc(r.created)} · ${esc(r.route)}</summary>${renderReceipt(r)}</details>`).join("")}`;
-}
-async function reports() {
-  const rows = await api("/api/employee/history");
-  $("content").innerHTML =
-    head(
-      "AI Usage Report",
-      "Review the evidence and limits behind your most recent request.",
-    ) +
-    (rows.length
-      ? renderReceipt(rows[0])
-      : '<div class="card empty">No usage report yet. Send a request in Smart AI Assistant to create one.</div>');
-}
-async function navigate(view) {
-  currentView = view;
-  $("global-error").textContent = "";
-  $("content").innerHTML = '<p class="muted">Loading…</p>';
-  document
-    .querySelectorAll("#nav button")
-    .forEach((b) => b.classList.toggle("active", b.dataset.view === view));
-  try {
-    policy = await api("/api/policy");
-    policyNote();
-    await {
-      overview,
-      compare: () => compareView(),
-      tradeoffs: () => compareView(true),
-      simulator,
-      policies,
-      analytics,
-      assistant,
-      history,
-      reports,
-    }[view]();
-  } catch (err) {
-    $("global-error").textContent = err.message;
-    $("content").innerHTML =
-      '<p class="muted">This view could not load. Select it again to retry.</p>';
-  }
+  formAction(
+    "ask-form",
+    async (f) => {
+      $("receipt").innerHTML = "";
+      const result = await api("/api/employee/ask", "POST", {
+        prompt: f.get("prompt"),
+      });
+      $("receipt").innerHTML = renderAnswer(result);
+    },
+    "Working…",
+  );
 }
 async function init() {
   try {
@@ -306,36 +344,23 @@ async function init() {
       api("/api/policy"),
     ]);
     $("company").textContent = me.company;
-    $("role").textContent =
-      me.role === "MANAGER" ? "Manager access" : "Employee access";
-    const nav =
-      me.role === "MANAGER"
-        ? [
-            ["overview", "Environmental overview"],
-            ["compare", "AI Model Comparison"],
-            ["tradeoffs", "Environmental Trade-offs"],
-            ["simulator", "Usage Impact Simulator"],
-            ["policies", "Company AI Policies"],
-            ["analytics", "Company Usage Analytics"],
-          ]
-        : [
-            ["assistant", "Smart AI Assistant"],
-            ["reports", "AI Usage Report"],
-            ["history", "Personal Usage History"],
-          ];
-    $("nav").innerHTML = nav
-      .map(([id, label]) => `<button data-view="${id}">${label}</button>`)
-      .join("");
-    document
-      .querySelectorAll("#nav button")
-      .forEach((b) => (b.onclick = () => navigate(b.dataset.view)));
+    $("role").textContent = me.role === "MANAGER" ? "Manager" : "Employee";
     $("logout").onclick = async () => {
-      await api("/api/logout", "POST", {});
-      location.href = "/login";
+      try {
+        await api("/api/logout", "POST", {});
+        location.href = "/login";
+      } catch (e) {
+        $("global-error").textContent = e.message;
+      }
     };
-    await navigate(nav[0][0]);
-  } catch (err) {
-    $("global-error").textContent = err.message;
+    if (me.role === "MANAGER") managerPage();
+    else employeePage();
+  } catch (e) {
+    $("global-error").textContent = e.message;
+    $("content").innerHTML =
+      '<p class="muted">Your workspace could not load. Refresh the page to try again.</p>';
+  } finally {
+    $("content").setAttribute("aria-busy", "false");
   }
 }
 init();

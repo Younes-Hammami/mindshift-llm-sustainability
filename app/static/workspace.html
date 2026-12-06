@@ -8,39 +8,24 @@
     <script src="/static/app.js" defer></script>
   </head>
   <body>
-    <div class="app-shell">
-      <aside class="sidebar">
-        <a class="brand" href="/"
-          >◈ <span>EcoMind<small>ENTERPRISE</small></span></a
-        >
-        <div class="company">
-          <span class="eyebrow">YOUR ORGANIZATION</span
-          ><b id="company">Loading…</b><span id="role" class="muted"></span>
-        </div>
-        <nav id="nav" aria-label="Main navigation"></nav>
-        <div class="sidebar-bottom">
-          <span class="status-dot"></span> Policy enforced on every request
-          <p id="policy-summary" class="tiny muted"></p>
-          <button class="secondary" id="logout">Sign out</button>
-        </div>
-      </aside>
-      <main class="workspace">
-        <header class="topbar">
-          <span
-            >Enterprise workspace <span class="muted">/</span>
-            <b id="breadcrumb">Overview</b></span
-          ><span class="pill">◉ &nbsp; MindShift 3.0</span>
-        </header>
-        <div id="global-error" role="alert"></div>
-        <section id="content" aria-live="polite">
-          <p>Loading your workspace…</p>
-        </section>
-        <footer>
-          Modelled dataset estimates, not measured consumption. Local and cache
-          processing energy is unknown. Benchmark scores do not guarantee answer
-          quality.
-        </footer>
-      </main>
-    </div>
+    <header class="workspace-header">
+      <a class="brand" href="/"
+        >◈ <span>EcoMind<small>ENTERPRISE</small></span></a
+      >
+      <div class="account">
+        <span id="company">Loading…</span><span id="role" class="pill"></span
+        ><button class="secondary" id="logout">Sign out</button>
+      </div>
+    </header>
+    <main class="simple-workspace">
+      <div id="global-error" role="alert"></div>
+      <section id="content" aria-live="polite" aria-busy="true">
+        <p class="muted">Loading your workspace…</p>
+      </section>
+      <footer>
+        Environmental values are modelled estimates, not measured consumption.
+        Benchmark scores are a quality guide, not a guarantee.
+      </footer>
+    </main>
   </body>
 </html>

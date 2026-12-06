@@ -56,6 +56,13 @@ class Compare(BaseModel):
     target_date: str | None = None
 
 
+class SimplePolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approved_configs: list[str] = Field(max_length=100)
+    quality_tolerance: float = Field(ge=0, allow_inf_nan=False)
+    latency_limit: float = Field(ge=0, allow_inf_nan=False)
+
+
 class Simulation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     current: str
@@ -195,6 +202,23 @@ def create_app(db_path=None, profiles=None):
         except (ValueError, TypeError, KeyError) as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    @app.put("/api/manager/policy/simple")
+    def save_simple_policy(body: SimplePolicy, user=Depends(manager)):
+        if not set(body.approved_configs) <= set(configs(dataset())):
+            raise HTTPException(422, "Choose configurations from the official dataset")
+        # Edit only the visible settings; retain baseline, absolute floors, date rules,
+        # optimization priority, trade-off blocking and live authorization.
+        p = asdict(store.policy(user["company_id"]))
+        approved = list(dict.fromkeys(body.approved_configs))
+        p.update(
+            allowed_configs=approved,
+            allowed_families=sorted({model_family(c) for c in approved}),
+            max_quality_drop=body.quality_tolerance,
+            quality_gap_by_difficulty={d: body.quality_tolerance for d in ("low", "medium", "high")},
+            max_ttft_s=body.latency_limit,
+        )
+        return asdict(store.save_policy(user["company_id"], Policy(**p)))
+
     def compare_result(body, user):
         if body.task not in TASK_BENCHMARKS or body.length not in LENGTHS:
             raise HTTPException(422, "Unknown task or output length")
@@ -256,7 +280,12 @@ def create_app(db_path=None, profiles=None):
         receipt = route_request(body.prompt, p, dataset(), PrivateCache(store, user))
         receipt = type(receipt)(**clean(receipt.to_dict()))
         store.record(user, p, receipt)
-        return {**receipt.to_dict(), "policy_version": p.version}
+        return {
+            **receipt.to_dict(),
+            "policy_version": p.version,
+            "baseline_config": p.baseline_config,
+            "baseline_length": p.baseline_length,
+        }
 
     @app.get("/api/employee/history")
     def history(user=Depends(employee)):

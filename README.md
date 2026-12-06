@@ -2,9 +2,9 @@
 
 **The Right AI, Only When Needed.**
 
-A working B2B prototype for MindShift 3.0: Managers compare LLM configurations and set company policy; Employees receive locally classified, governed LOCAL / CACHE / LLM routing and an AI Usage Report. Environmental footprints are **modelled dataset estimates**, not measurements.
+A working B2B prototype for MindShift 3.0: Managers compare LLM configurations and set company policy; Employees receive locally classified, governed LOCAL / CACHE / LLM routing and a compact Environmental Impact report. Environmental footprints are **modelled dataset estimates**, not measurements.
 
-![Manager dashboard](docs/screenshots/manager.png)
+![AI Model Comparison](docs/screenshots/manager.png)
 
 ## Run on Windows (PowerShell, Python 3.11)
 
@@ -42,18 +42,21 @@ The raw CSV and derived profiles are excluded from Git because redistribution pe
 
 The recording uses a temporary database, synthetic users and a generated password. It does not modify your company's database. See [verification](docs/VERIFICATION.md) for actual check results and [submission checklist](SUBMISSION_CHECKLIST.md) for each official requirement.
 
-## Working features
+## Two simple workspaces
 
-| Manager | Employee |
-|---|---|
-| Environmental overview from persisted company records | Smart AI Assistant with local classification |
-| AI Model Comparison: PASS / FAIL / INSUFFICIENT DATA | Safe arithmetic and unit conversion |
-| Environmental Trade-offs, including carbon/water conflicts | User-private LOCAL/LIVE answer cache; no simulation cache |
-| Usage Impact Simulator and break-even volume | Approved families/configurations, quality and latency enforcement |
-| Versioned company policy with immediate enforcement | Explicit SIMULATION or BLOCKED when execution is unavailable |
-| Company Usage Analytics | AI Usage Report and personal history |
+**Manager: AI Model Comparison.** Choose the current model, candidate model and task, then click **Compare**. One table shows task quality, response time, energy, carbon and water. The result is **Recommended**, **Not Recommended**, or **Not Enough Data**, with a short explanation. Environmental trade-off warnings appear automatically. The original PASS / FAIL / INSUFFICIENT DATA statuses remain internal.
 
-Policy settings cover approved families AND configurations, baseline model/output budget, difficulty-specific quality gaps, task benchmark floors, first-answer-token SLA, optimization priority and trade-off blocking. A policy save invalidates the company's cached answers. No eligible configuration means no call; the baseline is never an unauthorized fallback.
+The same page has expandable sections:
+
+- **Company AI policy:** searchable checkboxes for approved configurations, one quality tolerance and one response-time limit. Saving applies the tolerance to comparisons and all assistant task difficulties. Existing task-specific limits stay untouched until you save. Approval of a configuration also approves its model family; both checks remain enforced by the router. Absolute quality floors, baseline, date rules, resource priority, trade-off blocking and live authorization are preserved.
+- **Simulate Higher Usage:** uses the comparison above and shows when additional requests cancel per-answer savings. No second model-selection form.
+- **How our data works:** Official CSV → Cleaning → Quality/Performance/Environmental profiles → Comparison → Recommendation. Shows the actual snapshot, answer length and relevant task benchmarks. Date/length controls and detailed scientific evidence are expandable.
+
+**Employee: Smart AI Assistant.** Enter a prompt and click **Send**. A genuine LOCAL, CACHE or LIVE result appears as **Your answer**. Otherwise the page shows a clearly labelled **SIMULATION routing decision**, or explains why no approved configuration fits. A compact **Environmental Impact** section shows energy (Wh), carbon (gCO2e), water (mL) and the fixed-model reference. Live footprints remain unattributable; local/cache processing remains unknown and excluded.
+
+There are no dashboard menus, separate trade-off/report/history pages, candidate debug tables, confidence scores or repeated KPI panels. SQLite history, company analytics APIs and the advanced policy API are retained for reproducibility and administration. Their server-side role and tenant checks are unchanged. A policy save invalidates cached answers. No eligible configuration means no model call and no environmental saving claim.
+
+See [UI simplification and verification](docs/SIMPLIFIED_UX.md) and the [under-three-minute demo](DEMO_RECORDING.md).
 
 ## Authentication, isolation and deployment scope
 
@@ -65,7 +68,7 @@ This is a loopback prototype. For shared hosting terminate TLS, set `ECOMIND_COO
 
 Default routing is simulation and makes no API calls. Real execution requires all of:
 
-1. Manager enables live mode in the company policy.
+1. Manager authorization enables `live_mode` through the protected full company-policy API (`PUT /api/manager/policy`). The simplified three-setting form preserves this flag; it does not enable provider calls.
 2. Operator sets `ECOMIND_ENABLE_LIVE=true` and `OPENAI_API_KEY` locally.
 3. `ECOMIND_LIVE_MAPPING` points to a local reviewed JSON mapping such as the structure below. Set `verified` to true only after verifying actual endpoint availability and the dataset's dated API ID and reasoning effort.
 
@@ -101,7 +104,7 @@ Browser (Manager / Employee)
   -> SQLite: companies, users, hashed sessions, policies, private cache, usage
   -> local classifier and safe deterministic tools
   -> dated dataset constraints -> approved configuration -> SIMULATION or optional provider
-  -> AI Usage Report -> persistent history / tenant analytics
+  -> Environmental Impact report -> persisted usage / protected analytics APIs
 
 Official CSV -> preparation + provenance -> Parquet profiles
 ```
@@ -113,7 +116,7 @@ Core scientific modules retain their original names: `data.py`, `greenproof.py`,
 - [Final French presentation, 16 editable slides](docs/presentation/EcoMind_Enterprise_Final_FR.pptx), reusing the existing deck with corrected architecture/results.
 - [Real recorded application walkthrough](docs/demo/ecomind-walkthrough.webm), silent automated browser capture. It shows actual application behavior; generated LLM responses are explicitly simulations.
 - [Demo sequence and replay instructions](DEMO_RECORDING.md).
-- [Screenshots](docs/screenshots/): login, mobile login, Manager overview, comparison and Employee report.
+- [Screenshots](docs/screenshots/): login, mobile workspaces, comparison, data explanation and Employee impact report.
 - [Delivery report](DELIVERY_REPORT.md) and [mandatory checklist](SUBMISSION_CHECKLIST.md).
 
 The repository was private at verification. The owner must provide the jury access or choose public visibility; no visibility change or competition-portal submission is performed by this application workflow.

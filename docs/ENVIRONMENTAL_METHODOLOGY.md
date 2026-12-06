@@ -18,6 +18,8 @@ Routing chooses one nearest date with both the baseline and an approved configur
 
 The Manager sets approved families AND configurations, an absolute task score floor (optional), relative gaps by estimated difficulty, SLA and resource priority. The lowest-impact eligible configuration wins, with higher quality breaking ties. Reasoning effort and deployment variants are encoded in dataset configuration names. No eligible configuration means BLOCKED, no call, no attributed savings. Deterministic arithmetic/unit conversion runs without an LLM. Cache matches preserve case and internal whitespace, are private to the user and company, expire after 24 hours by default, and are invalidated by any policy save. Simulation placeholders and errors never enter the cache.
 
+The simplified Manager form edits only approved configurations, quality tolerance and first-answer-token latency. A saved tolerance applies to `max_quality_drop` and all difficulty-specific routing gaps. Existing unequal gaps remain unchanged until the Manager saves. Model families are derived from explicitly approved configurations. All other policy fields, including absolute task quality floors and live authorization, are preserved. Presentation labels change to Recommended / Not Recommended / Not Enough Data; the original scientific result statuses and calculations are unchanged.
+
 ## Baselines and totals
 
 Baseline A always uses GPT-5 (high), Long, without local execution/cache. Baseline B uses that same model at the selected output bucket, or the fixed Long budget for local/cache tasks. A company's saved policy may select another baseline; reproducible evaluation deliberately uses fixed default Policy v1 and live mode off.

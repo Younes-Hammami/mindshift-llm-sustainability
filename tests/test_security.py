@@ -214,3 +214,84 @@ def test_conversion_with_additional_task_is_not_silently_short_circuited():
     from ecomind.classifier import classify
 
     assert not classify("convert 10 km to miles and draft an email about the result")["deterministic"]
+
+
+def test_simple_policy_keeps_scientific_and_live_safeguards(system):
+    _, client, _ = system
+    manager = client("manager@a.test")
+    original = manager.get("/api/policy").json()
+    original.update(
+        live_mode=True,
+        block_on_tradeoff=True,
+        reference_date="2026-11-16",
+        min_quality_by_task={"general": 25},
+        max_gap_days=3,
+        objective="water",
+    )
+    assert manager.put("/api/manager/policy", json=original).status_code == 200
+    saved = manager.put(
+        "/api/manager/policy/simple",
+        json={"approved_configs": ["Llama 3.1 70B Standard"], "quality_tolerance": 7, "latency_limit": 90},
+    )
+    assert saved.status_code == 200
+    p = saved.json()
+    assert p["allowed_configs"] == ["Llama 3.1 70B Standard"]
+    assert p["allowed_families"] == ["Llama 3.1 70B"]
+    assert p["max_quality_drop"] == 7 and set(p["quality_gap_by_difficulty"].values()) == {7}
+    assert p["max_ttft_s"] == 90
+    for field in [
+        "live_mode",
+        "block_on_tradeoff",
+        "reference_date",
+        "max_gap_days",
+        "min_quality_by_task",
+        "objective",
+        "baseline_config",
+        "baseline_length",
+        "cache_ttl_hours",
+    ]:
+        assert p[field] == original[field]
+    assert client("manager@b.test").get("/api/policy").json()["version"] == 1
+
+
+def test_simple_policy_authorization_and_input_validation(system):
+    app, client, _ = system
+    path = "/api/manager/policy/simple"
+    body = {"approved_configs": [], "quality_tolerance": 5, "latency_limit": 30}
+    assert TestClient(app).put(path, json=body).status_code == 401
+    assert client("employee@a.test").put(path, json=body).status_code == 403
+    manager = client("manager@a.test")
+    for invalid in [
+        {"quality_tolerance": -1},
+        {"latency_limit": -1},
+        {"approved_configs": ["invented model"]},
+        {"live_mode": True},
+        {"company_id": 2},
+    ]:
+        assert manager.put(path, json={**body, **invalid}).status_code == 422
+    del manager.headers["x-csrf-token"]
+    assert manager.put(path, json=body).status_code == 403
+
+
+def test_simple_policy_to_employee_impact_and_cache_invalidation(system):
+    _, client, _ = system
+    manager, employee = client("manager@a.test"), client("employee@a.test")
+
+    def ask(prompt):
+        r = employee.post("/api/employee/ask", json={"prompt": prompt})
+        assert r.status_code == 200
+        return r.json()
+
+    assert ask("125 x 8")["route"] == "LOCAL"
+    assert ask("125 x 8")["route"] == "CACHE"
+    body = {"approved_configs": ["GPT-5 mini (minimal)"], "quality_tolerance": 30, "latency_limit": 90}
+    assert manager.put("/api/manager/policy/simple", json=body).status_code == 200
+    assert ask("125 x 8")["route"] == "LOCAL"
+    r = ask("Draft a short email")
+    assert r["config"] == body["approved_configs"][0] and r["execution"] == "SIMULATION"
+    assert r["estimate"] and r["baseline"] and r["llm_calls"] == 0
+    assert r["baseline_config"] == "GPT-5 (high)" and r["baseline_length"] == "Long"
+    assert ask("Draft a short email")["route"] == "LLM"
+    assert manager.put("/api/manager/policy/simple", json={**body, "approved_configs": []}).status_code == 200
+    blocked = ask("Draft a short email")
+    assert blocked["route"] == "BLOCKED" and blocked["estimate"] is None and blocked["avoided"] is None

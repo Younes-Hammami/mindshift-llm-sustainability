@@ -1,5 +1,8 @@
 # MindShift 3.0 submission checklist
 
+Current interface: one AI Model Comparison page for Manager and one Smart AI Assistant page for Employee. Trade-off warnings, usage simulation, policy settings and data explanation are integrated. User-facing statuses are Recommended / Not Recommended / Not Enough Data; internal scientific statuses are preserved. Current verification: 36 tests and actual browser journey; see docs/SIMPLIFIED_UX.md.
+
+
 Source of official requirements: supplied `Cahier_des_charges_MindShift3.0_GDSC_EN.pdf`, GDSC ENET'Com. Reviewed actual PDF sections 1-5 and Appendix A. Section 5 is PDF page 6 / printed page 5. The separate EcoMind product brief identifies itself as a team proposal, not the official challenge brief. Source hashes/disclosure are in EXTERNAL_SOURCES.md. Status reflects evidence, not an assumed jury decision.
 
 ## Official mandatory requirements
@@ -29,7 +32,7 @@ Source of official requirements: supplied `Cahier_des_charges_MindShift3.0_GDSC_
 | Preserve teammate work | DONE | Remote initially contained one README; ZIP imported on feature branch. No default-branch write | None |
 | Secure email/password auth, sessions/logout, no public Manager registration | DONE | `storage.py`, `web.py`; role/session/CSRF/password tests | Prototype deploy hardening described in README |
 | Tenant isolation and protected Manager APIs/direct pages | DONE | `tests/test_security.py`: two companies, direct-page 403, spoofed IDs, personal history | None |
-| Persistent policies and immediate Employee enforcement | DONE | SQLite company policy; browser SLA 30 to 90 seconds changes route; cache invalidation | None |
+| Persistent policies and immediate Employee enforcement | DONE | SQLite company policy; simple policy → Employee routing browser journey; cache invalidation | None |
 | LOCAL / private valid CACHE / eligible LLM or explicit simulation | DONE | Routing and full-journey tests, actual browser recording | Live provider execution is optional and unverified |
 | No forbidden fallback or simulation cache | DONE | BLOCKED path, empty-approval and repeat-simulation tests | None |
 | Actual live adapter only when configured and authorized | DONE | Manager gate + operator opt-in + key + reviewed endpoint mapping; mocked live adapter test | No live provider call made; no live quality claim |

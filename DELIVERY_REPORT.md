@@ -1,98 +1,43 @@
-# EcoMind Enterprise delivery
+# EcoMind Enterprise: simplified prototype delivery
 
-Delivered December 6, 2026. The implementation is committed and pushed to the requested development branch, with an open pull request. The default branch has not been merged or overwritten.
+The existing application now has one main page per authenticated role. It retains the original scientific modules, real dataset, SQLite records and server-side security. The current application uses FastAPI; the obsolete unauthenticated Streamlit entry point remains retired.
 
 - Repository: https://github.com/Younes-Hammami/mindshift-llm-sustainability
 - Development branch: `feature/ecomind-final`
-- Pull request: https://github.com/Younes-Hammami/mindshift-llm-sustainability/pull/1 (OPEN, targets `main`)
-- Implementation commit: `b8bf853` - `feat: deliver authenticated EcoMind sustainability prototype`
-- Verification/dependency commit: `8ac2343` - `test: document clean setup and lock verified dependencies`
-- The final documentation commit records this report and verified PR link; `git log --oneline origin/main..HEAD` lists the complete delivery history without a self-referential hash in this file.
+- Existing pull request: https://github.com/Younes-Hammami/mindshift-llm-sustainability/pull/1
+- Initial implementation/verification commits: `b8bf853`, `8ac2343`, `4d31232`. The UI simplification commit follows them; see the development branch Git log for its hash.
+- Local application: http://127.0.0.1:8000. Credentials remain in ignored `.env`; no account or password was replaced during simplification.
 
-## Requirement status
+| Requirement | Status | Evidence / remaining action |
+|---|---|---|
+| One Manager page | DONE | AI Model Comparison: three choices, Compare, five-row result and plain recommendation |
+| Simple company policy | DONE | Approved configurations, one quality tolerance and response-time limit; authenticated endpoint preserves other constraints |
+| Automatic trade-offs / optional higher usage | DONE | Warnings in result; expandable simulator reuses the comparison |
+| One Employee page | DONE | Smart AI Assistant, genuine answer or labelled routing decision, compact Environmental Impact with reference values |
+| Official dataset and scientific checks | DONE | Real 59,407-profile dataset, unknowns preserved, dates/output buckets aligned; scientific modules unchanged |
+| Data explanation | DONE | Five-step visual flow in How our data works, actual date/length and relevant task benchmarks |
+| Authentication and company isolation | DONE | Existing server checks retained; 36 passing tests include new policy authorization and isolation coverage |
+| End-to-end demonstration | DONE | Actual Chromium Manager → policy → Employee → impact, no JavaScript page errors, under 180 seconds; recorded interaction 29.8 seconds |
+| Documentation and demo instructions | DONE | README, DEMO_RECORDING.md, docs/SIMPLIFIED_UX.md, verification, actual desktop/mobile screenshots |
+| Real LLM response quality | PARTIAL | No live provider calls made; generated-answer quality remains unmeasured. SIMULATION is explicit |
+| Jury access | PARTIAL | Repository remains private; owner must grant jury access or choose public visibility |
+| Competition portal handoff | BLOCKED | Team supplies repository, presentation and video through the competition channel; no portal submission claimed |
 
-| Requirement | Status | Evidence | Remaining action |
-|---|---|---|---|
-| Working authenticated two-role prototype | DONE | `src/ecomind/web.py`, `storage.py`; real-browser recording; 33 passing tests | None for prototype |
-| Secure passwords, sessions/logout, protected Manager pages/actions | DONE | scrypt, HttpOnly/SameSite cookies, CSRF; authorization/expiry/logout tests | Shared production hosting needs the hardening described in README |
-| Company isolation and private Employee history/cache | DONE | Two-tenant tests, session-derived company IDs, Manager metadata excludes answers | None |
-| Manager comparison, trade-offs, volume simulator and company policy | DONE | Scientific tests and recorded PASS/FAIL/INSUFFICIENT, carbon/water conflict, 3.34x break-even and SLA policy loop | None |
-| Employee local classification and LOCAL/CACHE/LLM routing | DONE | Deterministic computation, private compatible cache, dataset selection, explicit SIMULATION/BLOCKED | No provider key or verified endpoint mapping was supplied; live execution is optional |
-| Manager approvals enforced with no forbidden fallback | DONE | Empty/family approvals, floors/SLA, cache invalidation, no baseline escape tests | None |
-| Actual official dataset used | DONE | `docs/dataset_provenance.json`: 59,926 input rows, 109 columns, 59,407 profiles, 82 configurations | Jury obtains official CSV from organisers and places it per README; redistribution permission was not supplied |
-| Unknowns preserved; dated/bucket-matched calculations; bounded fallback; excluded projections | DONE | Core tests; five missing-footprint rows retained; common snapshot <=7 days; source column mapping | None |
-| Real record analytics and AI Usage Reports | DONE | SQLite usage APIs, tests, screenshots/video | None |
-| README, dependencies, licence, ignored local credentials/data | DONE | README, requirements/lock, LICENSE, .gitignore/.env.example; tracked-file checks | Keep real .env/database private |
-| Reproducible evaluation and methodology | DONE | `eval/results.md`, `results.json`, `decisions.csv`; `docs/ENVIRONMENTAL_METHODOLOGY.md` | Respect the quality and service-coverage limitations |
-| Preserved required real LLM answer quality | PARTIAL | Benchmark constraints and six deterministic answer checks only | Obtain authorized actual LLM answers and independent task-success evaluation; current benchmark mean gap is -15.93 points |
-| Presentation materials | DONE | `docs/presentation/EcoMind_Enterprise_Final_FR.pptx`, 16 slides reused and updated; all renders inspected | Team submits file/link through the competition channel |
-| Recorded real demonstration | DONE | `docs/demo/ecomind-walkthrough.webm`, 66 seconds, 1440x960, VP9/25fps; actual running app | Team supplies the recording/link to organisers. Silent automated capture; add narration if desired |
-| Data/source disclosure | DONE | EXTERNAL_SOURCES.md | No extra environmental dataset was added |
-| Branch, commits, push and pull request | DONE | Remote branch and PR #1; Git history above | Review/merge is left to the team |
-| Jury-accessible GitHub link | PARTIAL | Repository exists and authenticated collaborator access is verified; visibility remains PRIVATE | Owner must grant jury access or choose public visibility, then verify their access |
-| Final portal submission/human pitch | BLOCKED | No competition submission portal or jury identity was supplied | Team submits GitHub/video/slides in the official channel and presents; no submission or jury acceptance is claimed |
+## Run and verify
 
-See SUBMISSION_CHECKLIST.md for each official preselection criterion, distinguished from the additional product requests.
-
-## Exact setup and run commands
-
-For a fresh checkout, PowerShell and Python 3.11:
+The workspace is already installed. Fresh setup, dataset placement and account creation commands are in README. The existing command remains:
 
 ```powershell
-git clone --branch feature/ecomind-final https://github.com/Younes-Hammami/mindshift-llm-sustainability.git
-cd mindshift-llm-sustainability
-py -3.11 -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-lock.txt
-New-Item -ItemType Directory -Path data/raw -Force
-Copy-Item -LiteralPath "$env:USERPROFILE\Downloads\master_environmental_dataset.csv" -Destination data/raw/master_environmental_dataset.csv
-.\.venv\Scripts\python scripts/prepare_data.py
-Copy-Item .env.example .env
-.\.venv\Scripts\python scripts/init_db.py
 .\.venv\Scripts\python -m uvicorn src.ecomind.web:app --env-file .env --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python eval/run_eval.py
+.\.venv\Scripts\python scripts/record_demo.py
 ```
 
-Adjust the dataset source path if needed. Account setup prompts for company/emails/passwords; no shared default password exists. The lock is the exact verified Windows/Python 3.11 development environment. On other platforms use `requirements-dev.txt` if a locked platform package is unavailable.
+Full suite: **36 passed**. Ruff, JavaScript syntax and Prettier checks pass. The browser recording covers recommendations, insufficient evidence, warnings, higher usage, policy updates, LOCAL/CACHE/SIMULATION, authorization refusal and empty-approval enforcement. Desktop and mobile screenshots are in docs/screenshots; the current recording is docs/demo/ecomind-walkthrough.webm. The existing 16-slide deck remains at docs/presentation/EcoMind_Enterprise_Final_FR.pptx; current UI/demo instructions take precedence over historical screenshots or narration.
 
-The current workspace is already installed and has local demo accounts generated in ignored `.env`, an initialized SQLite database and prepared profiles. Its loopback app is running at http://127.0.0.1:8000. Read `.env` locally for the generated Manager/Employee login credentials. Do not copy this file to GitHub. After restarting the computer, run the last uvicorn command from the project root; do not reinitialize the existing demo company.
+## Scientific evaluation unchanged
 
-## Actual verification results
+Re-running the evaluation produces exactly the previous results JSON: 30 prompts, 5 LOCAL, 1 CACHE, 22 simulated LLM decisions, 2 BLOCKED, zero actual provider calls. On 28 paired served requests, estimated inference energy is 47.408 vs 596.719 Wh, carbon 16.119 vs 202.884 gCO2e and water 218.924 vs 2755.561 mL (92.06% reduction). Mean benchmark difference is -15.93 points; worst -27.00. Six deterministic answer checks pass. This does not establish preserved LLM answer quality.
 
-- `python scripts/prepare_data.py`: PASS, genuine official CSV and provenance SHA256. 519 duplicate keys averaged; five unknown-footprint rows remain unknown.
-- `python -m pytest -q`: **33 passed**, including the fresh independent environment (15.45 seconds).
-- `ruff check src tests scripts eval` and `ruff format --check src tests scripts eval app/streamlit_app.py`: PASS.
-- JavaScript syntax checks: PASS for login/workspace scripts; HTML/CSS/JS formatted with Prettier 3.6.2.
-- `pip check`: no broken requirements in the clean environment; dependencies frozen to requirements-lock.txt.
-- Clean setup: PASS. Exported only staged source, placed CSV separately, prepared profiles, initialized accounts through the documented script, launched the server with `.env`, and verified login/direct-page refusal/LOCAL/CACHE/logout. Recomputed evaluation JSON matched the delivered results exactly.
-- Actual Chromium browser walkthrough: PASS, zero JavaScript page errors. Desktop and mobile login captures checked. The video is an actual application recording, with simulation labels visible and no provider call.
-- Presentation: package/layout/font/import checks passed with zero findings; all 16 slides rendered and inspected. Original file in Downloads preserved.
-- Git whitespace and tracked-file exclusion/obvious-secret scans: PASS. Raw CSV, Parquet, local .env/database/caches/virtual environments are excluded. This is a scoped verification, not a comprehensive security audit.
-
-Full verification: `docs/VERIFICATION.md`.
-
-## Evaluation results
-
-| Measure | Result |
-|---|---|
-| Total prompts | 30 synthetic development prompts |
-| Routes | 5 LOCAL, 1 CACHE, 22 LLM, 2 BLOCKED |
-| Actual provider calls / simulated LLM decisions | 0 / 22 |
-| Paired served coverage | 28/30; refused requests earn no savings |
-| Snapshot / fixed-model baseline A | 2026-11-18 / GPT-5 (high), Long |
-| Estimated inference energy | 47.408 vs 596.719 Wh, 92.06% lower |
-| Estimated inference carbon | 16.119 vs 202.884 gCO2e, 92.06% lower |
-| Estimated inference water | 218.924 vs 2755.561 mL, 92.06% lower |
-| Benchmark-quality proxy | Mean -15.93 points, worst -27.00, n=22 |
-| Actual deterministic task success | 6/6 expected answers |
-| Actual LLM answer task success | Not evaluated |
-
-Modelled footprints are not electricity/water measurements. Local/cache processing remains unknown and excluded. Baseline B, date/length assumptions, development-label bias and uncertainty limits are documented in the results and methodology. Live API calls have no attributed dataset footprint because infrastructure cannot be verified from a model API ID.
-
-## Actual pages and materials
-
-- Login: `docs/screenshots/login.png` and `login-mobile.png`.
-- Manager: `docs/screenshots/manager.png`, comparison: `comparison.png`.
-- Employee/report: `docs/screenshots/employee.png`.
-- Presentation: `docs/presentation/EcoMind_Enterprise_Final_FR.pptx`.
-- Recorded demo: `docs/demo/ecomind-walkthrough.webm` and sequence in DEMO_RECORDING.md.
-
-Remaining mandatory handoff actions are jury access and actual competition-channel submission of repository/video/slides. Real LLM quality preservation remains unproven and must not be asserted in the pitch.
+Modelled footprints are not measurements. Local/cache processing remains unknown, blocked requests earn no savings, and live infrastructure cannot be attributed from an API model name. The synthetic development evaluation uses fixed default policy v1; saving the simplified policy changes the company settings, not the reproducible evaluation fixture.

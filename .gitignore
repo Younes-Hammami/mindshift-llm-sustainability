@@ -13,3 +13,4 @@ __pycache__/
 *.sqlite*
 artifacts/private/
 node_modules/
+~$*
