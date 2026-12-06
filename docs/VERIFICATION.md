@@ -17,7 +17,7 @@ Verified December 6, 2026, Windows / Python 3.11. This replaces prior execution-
 | Presentation | HTML has 9 slides; PDF has 9 pages at 960×540 pt. Every page rendered and visually inspected. Browser verifies 315+75+30=420 s and automatic transitions to demo/conclusion/end |
 | Dataset | Official 59,926×109 CSV used; 59,407 cleaned profiles, 519 duplicate keys combined, five unknown-footprint profiles retained; provenance recorded |
 | Repository audit | Tracked files and all reachable historical blobs scanned for excluded runtime files, known token formats and current local credential values; no matches. Heuristic audit, not a guarantee |
-| GitHub visibility | **BLOCKED**: connected identity has write/push permission but no administration permission. Visibility change returned HTTP 404; repository remains private |
+| GitHub visibility | **PUBLIC, verified anonymously**: unauthenticated repository and development-branch API requests return 200; raw README, HTML pitch, PDF and MP4 each return 200 |
 
 Reproduce automated checks with README commands. The actual narrated recording and evidence are in demo/EcoMind_Demo_FR.mp4 and demo/verification.json. Recording uses isolated temporary accounts, not production credentials. No API generation check is relevant or attempted: the final product prohibits it.
 
@@ -29,4 +29,4 @@ Paired model scenarios only (22, same output/date): energy 47.408 vs 467.668 Wh;
 
 ## Remaining limits
 
-Owner/admin must make the audited repository public or grant jury access. Organiser-authorised CSV is required for reproduction and is not redistributed. No platform submission or main-branch merge is claimed. Classifier generalization, real workload impact and actual answer quality are unvalidated. Earlier PPTX remains local and is excluded; current HTML/PDF and narrated MP4 are the submission versions.
+Jury access is verified on the public `feature/ecomind-final` branch. Organiser-authorised CSV is required for reproduction and is not redistributed. No platform submission or main-branch merge is claimed. Classifier generalization, real workload impact and actual answer quality are unvalidated. Earlier PPTX remains local and is excluded; current HTML/PDF and narrated MP4 are the submission versions.

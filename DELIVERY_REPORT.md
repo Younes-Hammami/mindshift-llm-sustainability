@@ -21,6 +21,6 @@ Authorized development branch: feature/ecomind-final. Review: https://github.com
 
 Tracked files and reachable history passed heuristic secret/private-runtime-data checks, including comparison against current local credential values. Local .env, databases, raw/processed data, temporary files and older open PPTX remain excluded. This audit is not a guarantee of absence.
 
-**Repository remains PRIVATE.** GitHub reports write/push but no admin permission for the connected identity. Attempt to change visibility returned HTTP 404. Owner/admin must make the repository public or grant jury access. Seven official gates have evidence; access is the remaining blocker. No competition portal submission is claimed. Reproduction requires the organiser-authorised CSV because redistribution rights were not supplied.
+**Repository is PUBLIC, verified without authentication.** Repository and development-branch API requests return HTTP 200; raw README, final HTML/PDF and narrated MP4 also return anonymous 200. Use [feature/ecomind-final](https://github.com/Younes-Hammami/mindshift-llm-sustainability/tree/feature/ecomind-final) for the final code and materials. All eight official gates have evidence. No competition portal submission or jury acceptance is claimed. Reproduction requires the organiser-authorised CSV because redistribution rights were not supplied.
 
 Further validation needs: independent/multilingual task set, sensitivity to policy tolerances and actual workload measurement. The prototype is a configuration advisor, not a deployed chat system.
