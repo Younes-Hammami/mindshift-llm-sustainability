@@ -1,0 +1,31 @@
+id,prompt,expected_route,expected_task
+1,125 x 8,LOCAL,arithmetic
+2,What is (12.5+7)*3?,LOCAL,arithmetic
+3,compute 1500 / 12,LOCAL,arithmetic
+4,convert 10 km to miles,LOCAL,unit_conversion
+5,convert 72 F to C,LOCAL,unit_conversion
+6,Draft a short email confirming Tuesday's meeting with the supplier,LLM,writing
+7,Rewrite this sentence in a more formal tone: we cant ship before friday,LLM,writing
+8,Translate 'payment received thank you' into French,LLM,writing
+9,Write a brief LinkedIn post announcing our new office in Sfax,LLM,writing
+10,Proofread: Their going to send the the report tomorow,LLM,writing
+11,Explain why our churn rate could rise after a price increase,LLM,reasoning
+12,Compare renting vs buying servers for a 20-person startup,LLM,reasoning
+13,What are the pros and cons of a four-day work week for a support team?,LLM,reasoning
+14,Analyze the risks of storing customer passwords in plain text,LLM,reasoning
+15,Write a Python function that parses ISO dates and handles edge cases,ESCALATE,coding
+16,Fix this SQL query: SELECT name FROM users WHERE age > 30 ORDER age,LLM,coding
+17,Write a regex that matches Tunisian phone numbers,LLM,coding
+18,Explain this Python error: KeyError 'id',LLM,coding
+19,Summarize the following meeting notes in 3 bullet points: budget approved; hiring paused; launch moved to March,LLM,long_context
+20,Give me a tl;dr of the attached policy,LLM,long_context
+21,Solve for x: 3x + 7 = 22,LLM,math
+22,What is the probability of two heads in three coin flips?,LLM,math
+23,Automate a weekly workflow that exports sales data and emails a summary,LLM,agentic
+24,Suggest a name for an internal AI newsletter,LLM,general
+25,Give me three icebreaker ideas for a team meeting,LLM,general
+26,Write a comprehensive report on our options for reducing cloud costs,LLM,general
+27,Draft a short email confirming Tuesday's meeting with the supplier,CACHE,writing
+28,125 x 8,LOCAL,arithmetic
+29,Explain why our churn rate could rise after a price increase,CACHE,reasoning
+30,Design a rigorous step-by-step architecture for a multi-region database,ESCALATE,general

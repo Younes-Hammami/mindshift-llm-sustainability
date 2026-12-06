@@ -1,0 +1,15 @@
+data/raw/
+data/processed/
+data/policy.json
+data/live_mapping*.json
+.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+*.sqlite*
+artifacts/private/
+node_modules/

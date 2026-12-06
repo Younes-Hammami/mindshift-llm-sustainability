@@ -1,0 +1,8 @@
+fastapi==0.165.2
+uvicorn==0.55.0
+pandas==3.1.2
+numpy==2.4.6
+pyarrow==26.0.1
+tabulate==0.10.0
+openai==3.65.0
+python-dotenv==1.2.1

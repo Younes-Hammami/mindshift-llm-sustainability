@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sign in · EcoMind Enterprise</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/login.js" defer></script>
+  </head>
+  <body class="login">
+    <main class="login-layout">
+      <section class="login-story">
+        <a class="brand" href="/"
+          >◈ <span>EcoMind<small>ENTERPRISE</small></span></a
+        >
+        <div>
+          <span class="eyebrow">RESPONSIBLE AI, BY DESIGN</span>
+          <h1>The Right AI,<br /><em>Only When Needed.</em></h1>
+          <p>
+            Give your team the intelligence it needs.<br />Understand the
+            resources behind every decision.
+          </p>
+          <div class="principles">
+            <span>01 <b>Compare with evidence</b></span
+            ><span>02 <b>Govern with confidence</b></span
+            ><span>03 <b>Avoid unnecessary calls</b></span>
+          </div>
+        </div>
+        <p class="muted">
+          MindShift 3.0 · Built on the official environmental dataset
+        </p>
+      </section>
+      <section class="login-panel">
+        <div class="login-card">
+          <span class="pill">COMPANY WORKSPACE</span>
+          <h2>Welcome back</h2>
+          <p class="muted">Sign in to your secure EcoMind workspace.</p>
+          <form id="login-form">
+            <label for="email">Work email</label
+            ><input
+              id="email"
+              type="email"
+              autocomplete="username"
+              placeholder="you@company.com"
+              required
+              maxlength="254"
+            /><label for="password">Password</label
+            ><input
+              id="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="256"
+            /><button type="submit">
+              Sign in <span aria-hidden="true">→</span>
+            </button>
+            <p id="error" role="alert"></p>
+          </form>
+          <div class="callout">
+            Your company administrator assigns your role and access. Contact
+            them if you need an account.
+          </div>
+          <p class="tiny muted">
+            Environmental values are modelled estimates. API execution requires
+            explicit company and operator authorization.
+          </p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
