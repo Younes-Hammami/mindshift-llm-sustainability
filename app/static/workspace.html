@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>EcoMind Enterprise</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <header class="workspace-header">
+      <a class="brand" href="/"
+        >◈ <span>EcoMind<small>ENTERPRISE</small></span></a
+      >
+      <div class="account">
+        <span id="company">Loading…</span><span id="role" class="pill"></span
+        ><button class="secondary" id="logout">Sign out</button>
+      </div>
+    </header>
+    <main class="simple-workspace">
+      <div id="global-error" role="alert"></div>
+      <section id="content" aria-live="polite" aria-busy="true">
+        <p class="muted">Loading your workspace…</p>
+      </section>
+      <footer>
+        Environmental values are modelled estimates, not measured consumption.
+        Benchmark scores are a quality guide, not a guarantee.
+      </footer>
+    </main>
+  </body>
+</html>

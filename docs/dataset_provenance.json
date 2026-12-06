@@ -1,0 +1,41 @@
+{
+  "source": "master_environmental_dataset.csv",
+  "sha256": "096fd68573c5d6725ec8ec45debf02b12e23a0fca4437c936789e5c64a912eb8",
+  "raw_rows": 59926,
+  "raw_columns": 109,
+  "processed_rows": 59407,
+  "duplicate_rows_collapsed": 519,
+  "configs": 82,
+  "date_min": "2025-09-10",
+  "date_max": "2026-11-18",
+  "missing_values": {
+    "q_index": 15931,
+    "q_livecodebench": 9815,
+    "q_scicode": 9743,
+    "q_gpqa": 9448,
+    "q_hle": 9812,
+    "q_ifbench": 15537,
+    "q_lcr": 11197,
+    "q_aime25": 18009,
+    "q_tau2": 10122,
+    "q_terminal": 12557,
+    "ttft_s": 0,
+    "tps": 0,
+    "pue": 0,
+    "cif": 0,
+    "wue_site": 0,
+    "wue_source": 0,
+    "energy_wh": 5,
+    "energy_std": 5,
+    "carbon_g": 5,
+    "carbon_std": 5,
+    "water_ml": 5,
+    "water_std": 5
+  },
+  "rules": [
+    "Missing values retained as unknown, including missing environmental values",
+    "Duplicate date/config/length numeric values averaged",
+    "No projection or equivalent columns used",
+    "Output length never substituted; comparison fallback at most 7 days"
+  ]
+}
